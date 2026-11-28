@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>金價圖</title>
-    <meta name="description" content="台灣銀樓公會黃金牌價（賣出、買進）與當鋪典當估價（賣出價 8 成）走勢對照圖，每天更新。" />
+    <meta name="description" content="台灣銀樓公會黃金牌價（賣出、買進）與精品估價（賣出價 8 成）走勢對照圖，每天更新。" />
     <style>
       :root {
         --paper: #ffffff;
@@ -66,12 +66,12 @@
   <body>
     <main class="sheet">
       <h1><span style="color: var(--gold)">金</span>價圖</h1>
-      <p class="meta">台灣銀樓公會黃金牌價與當鋪典當估價對照（新台幣元／錢）· 資料日期 <b id="asof" class="mono">–</b></p>
+      <p class="meta">台灣銀樓公會黃金牌價與精品估價對照（新台幣元／錢）· 資料日期 <b id="asof" class="mono">–</b></p>
 
       <section class="stats" aria-label="最新牌價">
         <div class="stat" style="--c: var(--sell)"><span>銀樓賣出價</span><b class="mono" id="s-sell">–</b></div>
         <div class="stat" style="--c: var(--buy)"><span>銀樓買進價</span><b class="mono" id="s-buy">–</b></div>
-        <div class="stat" style="--c: var(--pawn)"><span>典當估價 <small>約賣出價 8 成</small></span><b class="mono" id="s-pawn">–</b></div>
+        <div class="stat" style="--c: var(--pawn)"><span>精品估價 <small>約賣出價 8 成</small></span><b class="mono" id="s-pawn">–</b></div>
       </section>
 
       <div class="ranges" role="group" aria-label="時間範圍">
@@ -81,12 +81,12 @@
         <button data-months="6">6 個月</button>
         <button data-months="3">3 個月</button>
         <button data-months="1">1 個月</button>
-        <label class="switch"><input type="checkbox" role="switch" id="pawn-toggle" checked />典當估價</label>
+        <label class="switch"><input type="checkbox" role="switch" id="pawn-toggle" checked />精品估價</label>
       </div>
       <div id="chart" role="img" aria-label="黃金牌價走勢折線圖"></div>
 
       <p class="note">
-        典當估價 = 銀樓賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際典當金額依各當鋪成色檢驗與利率而定，僅供參考。<br />
+        精品估價 = 銀樓賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。<br />
         滑鼠移到圖上或點選日期可對照當天三個價格；拖曳下方時間軸中間可左右平移，拉兩側把手可調整時間範圍長短。
       </p>
       <footer>
@@ -138,7 +138,7 @@
               markLine: { symbol: "none", silent: true, animation: false, lineStyle: { color: css("--muted"), type: "dashed" },
                 label: { formatter: fmtDate(r.t), color: css("--muted") }, data: [{ xAxis: r.t }] } },
             { markPoint: callout("買進", r.buy, css("--buy"), 10) },
-            { markPoint: callout("典當估價", r.pawn, css("--pawn"), 0) },
+            { markPoint: callout("精品估價", r.pawn, css("--pawn"), 0) },
           ],
         });
       }
@@ -198,14 +198,14 @@
           series: [
             line("銀樓賣出價", "sell", css("--sell")),
             line("銀樓買進價", "buy", css("--buy")),
-            line("典當估價（約賣出價 8 成）", "pawn", css("--pawn")),
+            line("精品估價（約賣出價 8 成）", "pawn", css("--pawn")),
           ],
         });
 
         chart.on("updateAxisPointer", (e) => { const a = e.axesInfo?.[0]; if (a) setFocus(nearest(a.value)); });
         chart.on("datazoom", () => { const i = focus; focus = -1; setFocus(i); syncButtons(); });
         // green line on/off; the legend entry stays in sync when clicked directly
-        const PAWN = "典當估價（約賣出價 8 成）";
+        const PAWN = "精品估價（約賣出價 8 成）";
         $("pawn-toggle").addEventListener("change", (e) => chart.dispatchAction({ type: e.target.checked ? "legendSelect" : "legendUnSelect", name: PAWN }));
         chart.on("legendselectchanged", (e) => { $("pawn-toggle").checked = e.selected[PAWN]; });
         const spanDays = (last.t - rows[0].t) / DAY;
