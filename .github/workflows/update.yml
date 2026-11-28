@@ -2,7 +2,8 @@ name: Update gold prices
 
 on:
   schedule:
-    - cron: "30 3 * * *" # UTC 03:30 = 台北 11:30，公會 10:00 公告後
+    - cron: "15 2 * * *" # UTC 02:15 = 台北 10:15：金價 10:00 公告後
+    - cron: "15 9 * * *" # UTC 09:15 = 台北 17:15：央行匯率 16:00–17:00 公布後
   workflow_dispatch:
   push:
     branches: [main]
@@ -33,24 +34,36 @@ jobs:
         run: python scripts/fetch.py
 
       - name: Commit the new snapshot
+        id: commit
         if: github.event_name != 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add data
-          git diff --cached --quiet || git commit -m "data: update $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No new prices or rates; the live site is already current, so nothing is deployed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            git commit -m "data: update $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
+      # scheduled runs deploy only when the data changed; a code push or a manual run always deploys
       - name: Assemble the site
+        if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
         run: |
           mkdir -p _site
           cp index.html package.json _site/
           cp -r data _site/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
+        uses: actions/configure-pages@v5
+      - if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - uses: actions/deploy-pages@v4
+      - if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
+        uses: actions/deploy-pages@v4
         id: deployment
     environment:
       name: github-pages

@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from fetch import merge, parse  # noqa: E402
+from fetch import merge, parse, parse_fx, parse_taifex  # noqa: E402
 
 # 2026-11-28 10:00 Taipei = 1795831200000; second sell point the same day must win
 day = 1795831200000
@@ -25,5 +25,16 @@ try:
     raise AssertionError("expected ValueError")
 except ValueError:
     pass
+
+fx = parse_fx([{"日期": f"202611{d:02d}", "NTD_USD": "32.935"} for d in range(1, 31)])
+assert fx[0] == {"date": "2026-11-01", "rate": 32.935}, fx[0]
+try:
+    parse_fx([{"日期": "20261127", "NTD_USD": "3293.5"}] * 30)  # implausible rate
+    raise AssertionError("expected ValueError")
+except ValueError:
+    pass
+
+tx = parse_taifex([{"Date": f"202611{d:02d}", "USD/NTD": "32.935", "RMB/NTD": "4.949604"} for d in range(1, 11)])
+assert list(tx) == ["CNY"] and tx["CNY"][0] == {"date": "2026-11-01", "rate": 4.949604}, tx  # no converted currencies
 
 print("ok")

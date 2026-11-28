@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>金價走勢圖</title>
-    <meta name="description" content="台灣銀樓公會黃金牌價（賣出、買進）與精品估價（賣出價 8 成）走勢對照圖，每天更新。" />
+    <title>金價與匯率走勢</title>
+    <meta name="description" content="黃金參考牌價（賣出、買進）、精品估價（買進價 8 成）與美元兌新台幣匯率走勢，每天更新。" />
     <script>
       const themeKey = "tw-gold-price-theme";
       const languageKey = "tw-gold-price-lang";
@@ -70,9 +70,13 @@
       h1 { margin: 0; font-size: 2.25rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; }
       h2 { margin: 0; font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
       .version { color: var(--muted); }
-      .source { margin: 4px 0 0; color: var(--muted); line-height: 1.6; }
+      .source { margin: 24px 0 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); line-height: 1.6; }
       .source a { color: inherit; text-underline-offset: 0.2em; }
-      .source a:hover { color: var(--ink); }
+      .source a:hover, .refs a:hover { color: var(--ink); }
+      .disclaimer { margin: 8px 0 0; color: var(--muted); font-size: 0.875rem; line-height: 1.6; }
+      .refs-heading { font-size: 1rem; color: var(--ink); }
+      .refs { margin: 6px 0 0; padding-inline-start: 1.4em; color: var(--muted); line-height: 1.8; }
+      .refs a { color: inherit; text-underline-offset: 0.2em; }
 
       .preferences { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; margin-inline-start: auto; color: var(--muted); }
       .theme-picker { display: inline-flex; align-items: center; gap: 5px; }
@@ -83,7 +87,6 @@
       .latest { margin-block: 24px 32px; }
       .latest-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
       .quote-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); line-height: 1.5; }
-      #asof { color: var(--ink); font-variant-numeric: tabular-nums; }
       .quotes {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -97,7 +100,10 @@
       .quotes > div:nth-child(1) { --key: var(--sell); }
       .quotes > div:nth-child(2) { --key: var(--buy); }
       .quotes > div:nth-child(3) { --key: var(--pawn); }
-      .quotes dd { margin: 4px 0 0; font-size: 1.625rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+      .quotes dd { margin: 4px 0 0; font-size: 1.25rem; font-weight: 500; line-height: 1.2; font-variant-numeric: tabular-nums; }
+      /* the sell price is what people check ("gold is NT$x per mace"); buy and the estimate are secondary */
+      .quotes > div:first-child dd { font-size: 2.5rem; font-weight: 600; letter-spacing: -0.01em; }
+      .quotes > div:not(:first-child) dt, .quotes > div:not(:first-child) dd { color: var(--muted); }
 
       .chart-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 16px; }
       .range-buttons, .series-buttons { display: flex; flex-wrap: wrap; gap: 0 4px; }
@@ -121,6 +127,30 @@
       [data-series="pawn"] .series-key { border-color: var(--pawn); border-top-style: dashed; }
 
       #chart { width: 100%; height: 560px; }
+      #fx-chart { width: 100%; height: 560px; }
+      .fx-quotes > div { --key: var(--accent); }
+      .stale { color: var(--sell); font-weight: 600; }
+      .update-info { margin: 8px 0 0; color: var(--muted); font-size: 0.9375rem; }
+      #last-updated { color: var(--ink); font-variant-numeric: tabular-nums; }
+      .ccy-picker select { min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; font-size: 1.0625rem; cursor: pointer; }
+      .converter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 4px; }
+      .converter label { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+      .converter input { width: 11rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper);
+        color: var(--ink); font: inherit; font-size: 1.125rem; font-variant-numeric: tabular-nums; text-align: end; }
+      .converter input:focus { border-color: var(--accent); }
+      .converter small { flex-basis: 100%; color: var(--muted); }
+      .more-fx { margin: 4px 0 12px; color: var(--muted); line-height: 1.7; }
+      .more-fx a { color: inherit; text-underline-offset: 0.2em; }
+      .more-fx a:hover { color: var(--ink); }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      /* chart switcher: plain words, the current chart underlined in gold (same language as the range bar) */
+      .chart-tabs { display: flex; gap: 0; margin-top: 8px; border-bottom: 1px solid var(--line); }
+      .chart-tabs button { min-height: 48px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: none;
+        color: var(--muted); font-size: 1.25rem; font-weight: 600; cursor: pointer; }
+      .chart-tabs button:first-child { padding-inline-start: 0; }
+      .chart-tabs button + button { box-shadow: inset 1px 0 0 var(--line); }
+      .chart-tabs button:hover { color: var(--ink); }
+      .chart-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
       .range-dates { margin: 0; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
       .note { max-width: 74ch; margin: 12px 0 0; color: var(--muted); line-height: 1.65; }
       #chart-error:empty { margin: 0; }
@@ -133,11 +163,12 @@
         .quotes { grid-template-columns: 1fr; }
         .quotes > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 8px; }
         .quotes > div + div { border-top: 1px solid var(--line); }
-        .quotes dd { margin: 0; font-size: 1.25rem; text-align: end; }
+        .quotes dd { margin: 0; font-size: 1.125rem; text-align: end; }
+        .quotes > div:first-child dd { font-size: 1.875rem; }
         .chart-toolbar { display: block; }
         .range-buttons, .series-buttons { gap: 0 8px; }
         .range-buttons button, .series-buttons button { padding-inline: 0; }
-        #chart { height: 380px; }
+        #chart, #fx-chart { height: 380px; }
       }
     </style>
   </head>
@@ -146,7 +177,7 @@
       <header class="masthead">
         <div class="masthead-top">
           <div class="title-row">
-            <h1 data-copy="title">金價走勢圖</h1>
+            <h1 data-copy="title">金價與匯率走勢</h1>
             <span class="version" id="version" translate="no"></span>
           </div>
           <div class="preferences">
@@ -161,27 +192,41 @@
             <button type="button" id="language-toggle" lang="en" data-copy="languageTarget" data-copy-label="languageLabel" aria-label="Switch to English">EN</button>
           </div>
         </div>
-        <p class="source"><span data-copy="sourceBefore">資料來源：台灣地區銀樓公會公告牌價，由</span> <a href="https://www.goldlegend.com/tw/price/history" data-copy="sourceLink">黃金價格資訊站</a><span data-copy="sourceAfter"> 整理。</span></p>
       </header>
 
-      <section class="latest" aria-labelledby="latest-heading">
-        <div class="latest-heading">
-          <h2 id="latest-heading" data-copy="latest">最新牌價</h2>
-          <div class="quote-meta">
-            <span><span data-copy="asOf">資料日期</span> <span id="asof">–</span></span>
-            <span data-copy="unit">新台幣元／錢</span>
-          </div>
-        </div>
-        <dl class="quotes">
-          <div><dt data-copy="sell">銀樓賣出價</dt><dd id="s-sell">–</dd></div>
-          <div><dt data-copy="buy">銀樓買進價</dt><dd id="s-buy">–</dd></div>
-          <div><dt data-copy="estimate">精品估價</dt><dd id="s-pawn">–</dd></div>
-        </dl>
-      </section>
+      <div class="chart-tabs" role="tablist" data-copy-label="views" aria-label="圖表">
+        <button type="button" role="tab" id="tab-gold" aria-controls="panel-gold" aria-selected="true" data-view="gold" data-copy="tabGold">黃金參考牌價</button>
+        <button type="button" role="tab" id="tab-fx" aria-controls="panel-fx" aria-selected="false" tabindex="-1" data-view="fx" data-copy="tabFx" hidden>外幣匯率</button>
+      </div>
+      <p class="update-info"><span data-copy="schedule">本站每天台北 10:15、17:15 更新</span> · <span data-copy="lastUpdated">最後更新</span> <span id="last-updated">–</span></p>
 
-      <section aria-labelledby="trend-heading">
+      <div id="panel-gold" role="tabpanel" aria-labelledby="tab-gold">
+        <section class="latest" aria-labelledby="latest-heading">
+          <div class="latest-heading">
+            <h2 id="latest-heading" data-copy="goldTitle">黃金參考牌價</h2>
+            <div class="quote-meta">
+              <span class="stale" id="gold-stale" data-copy="notUpdated" hidden>今日未更新</span>
+              <span data-copy="unit">新台幣元／錢</span>
+            </div>
+          </div>
+          <dl class="quotes">
+            <div><dt data-copy="sell">參考賣出價</dt><dd id="s-sell">–</dd></div>
+            <div><dt data-copy="buy">參考買進價</dt><dd id="s-buy">–</dd></div>
+            <div><dt data-copy="estimate">精品估價</dt><dd id="s-pawn">–</dd></div>
+          </dl>
+        </section>
         <div class="chart-toolbar">
-          <h2 id="trend-heading" data-copy="trend">歷史走勢</h2>
+          <div class="series-buttons" role="group" data-copy-label="series" aria-label="顯示的價格">
+            <button type="button" data-series="sell" aria-pressed="true" disabled>
+              <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="shortSell">賣出</span>
+            </button>
+            <button type="button" data-series="buy" aria-pressed="true" disabled>
+              <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="shortBuy">買進</span>
+            </button>
+            <button type="button" data-series="pawn" aria-pressed="true" disabled>
+              <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="estimate">精品估價</span>
+            </button>
+          </div>
           <div class="range-buttons" role="group" data-copy-label="range" aria-label="時間範圍">
             <button type="button" data-months="60" data-copy="range60" hidden>5 年</button>
             <button type="button" data-months="36" data-copy="range36" hidden>3 年</button>
@@ -191,26 +236,64 @@
             <button type="button" data-months="1" data-copy="range1">1 個月</button>
           </div>
         </div>
-        <div class="series-buttons" role="group" data-copy-label="series" aria-label="顯示的價格">
-          <button type="button" data-series="sell" aria-pressed="true" disabled>
-            <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="shortSell">賣出</span>
-          </button>
-          <button type="button" data-series="buy" aria-pressed="true" disabled>
-            <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="shortBuy">買進</span>
-          </button>
-          <button type="button" data-series="pawn" aria-pressed="true" disabled>
-            <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="estimate">精品估價</span>
-          </button>
-        </div>
-        <div id="chart" role="img" data-copy-label="chart" aria-label="黃金牌價走勢折線圖"></div>
-        <p id="range-dates" class="range-dates" hidden></p>
-        <p id="chart-error" class="note" role="status"></p>
-      </section>
+        <div id="chart" role="img" data-copy-label="chart" aria-label="黃金參考牌價走勢折線圖"></div>
+        <p class="note"><span data-copy="formula">黃金參考牌價每天上午 10:00 公告一次（週日不公告），盤中不變動。精品估價 = 參考買進價 × 0.8，四捨五入到百位（例：14,040 × 0.8 = 11,232 → 11,200）。實際金額依各業者成色檢驗與利率而定，僅供參考。</span></p>
+      </div>
 
-      <p class="note">
-        <span data-copy="formula">精品估價 = 銀樓賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。</span><br />
-        <span data-copy="chartHelp">滑鼠移到圖上或點選日期可對照當天三個價格；按住 Ctrl（Mac 為 ⌘）捲動滑鼠可放大縮小日期範圍，左右滑動可平移；也可拖曳下方時間軸，拉兩側把手調整範圍長短。</span>
-      </p>
+      <div id="panel-fx" role="tabpanel" aria-labelledby="tab-fx" hidden>
+        <section class="latest" aria-labelledby="fx-heading">
+          <div class="latest-heading">
+            <div class="title-row">
+              <h2 id="fx-heading" data-copy="fxTitle">外幣匯率</h2>
+              <label class="ccy-picker"><span class="sr-only" data-copy="ccyLabel">幣別</span><select id="fx-currency"></select></label>
+            </div>
+            <div class="quote-meta">
+              <span class="stale" id="fx-stale" data-copy="notUpdated" hidden>今日未更新</span>
+              <span id="fx-unit"></span>
+            </div>
+          </div>
+          <dl class="quotes fx-quotes">
+            <div><dt data-copy="fxRate">參考匯率</dt><dd id="fx-latest">–</dd></div>
+          </dl>
+        </section>
+        <form class="converter" id="converter" onsubmit="return false">
+          <label><span data-copy="twd">新台幣</span> <input id="cv-twd" inputmode="decimal" autocomplete="off" placeholder="10,000" /></label>
+          <span aria-hidden="true">⇄</span>
+          <label><span id="cv-ccy-name">美元</span> <input id="cv-fx" inputmode="decimal" autocomplete="off" /></label>
+          <small data-copy="cvNote">依最新參考匯率試算，實際以銀行報價為準。</small>
+        </form>
+        <p class="more-fx" data-copy="fxScope">匯率每天只取一筆：美元是中央銀行 16:00 收盤價，人民幣是期交所每日參考價；實際換匯用的是當下的銀行牌告，盤中會變動。只列出官方每天直接公布新台幣匯率的幣別：美元（中央銀行）與人民幣（臺灣期貨交易所）。日圓、韓元、歐元等其他幣別沒有每天公開的新台幣匯率，經美元換算會和實際報價有落差，所以不顯示；請見下方臺灣銀行牌告匯率。</p>
+        <p class="more-fx"><span data-copy="moreFx">需要更多幣別或銀行買賣價：</span>
+          <a href="https://rate.bot.com.tw/xrt?Lang=zh-TW" rel="noopener" data-copy="moreBot">臺灣銀行牌告匯率（現金、即期買賣價）</a> ·
+          <a href="https://www.taifex.com.tw/cht/3/dailyFXRate" rel="noopener" data-copy="moreTaifex">期交所每日外幣參考匯率</a> ·
+          <a href="https://www.cbc.gov.tw/tw/lp-645-1.html" rel="noopener" data-copy="moreCbc">中央銀行新臺幣／美元收盤匯率</a></p>
+        <div class="chart-toolbar">
+          <span></span>
+          <div class="range-buttons" role="group" data-copy-label="range" aria-label="時間範圍">
+            <button type="button" data-months="60" data-copy="range60" hidden>5 年</button>
+            <button type="button" data-months="36" data-copy="range36" hidden>3 年</button>
+            <button type="button" data-months="12" data-copy="range12">1 年</button>
+            <button type="button" data-months="6" data-copy="range6">6 個月</button>
+            <button type="button" data-months="3" data-copy="range3">3 個月</button>
+            <button type="button" data-months="1" data-copy="range1">1 個月</button>
+          </div>
+        </div>
+        <div id="fx-chart" role="img" data-copy-label="fxChart" aria-label="美元兌新台幣匯率走勢折線圖"></div>
+      </div>
+
+      <p id="range-dates" class="range-dates" hidden></p>
+      <p id="chart-error" class="note" role="status"></p>
+      <p class="note"><span data-copy="chartHelp">滑鼠移到圖上或點選日期可對照當天三個價格；按住 Ctrl（Mac 為 ⌘）捲動滑鼠可放大縮小日期範圍，左右滑動可平移；也可拖曳下方時間軸，拉兩側把手調整範圍長短。</span></p>
+      <section class="source" aria-labelledby="refs-heading">
+        <h2 id="refs-heading" class="refs-heading" data-copy="refs">資料來源與參考金價</h2>
+        <ol class="refs">
+          <li><span data-copy="refOwn">金價：取自第三方網站</span> <a href="https://www.goldlegend.com/tw/price/history" rel="noopener" data-copy="sourceLink">黃金價格資訊站</a><span data-copy="sourceAfter"> 整理的參考牌價；</span><span data-copy="refFx">匯率：</span><a href="https://data.gov.tw/dataset/7232" rel="noopener" data-copy="refFxLink">中央銀行</a><span data-copy="refFxMid">（美元）、</span><a href="https://openapi.taifex.com.tw/" rel="noopener" data-copy="refTaifex">臺灣期貨交易所</a><span data-copy="refFxEnd">（人民幣）</span></li>
+          <li><span data-copy="refIntl">參考金價：</span><a href="https://rate.bot.com.tw/gold/chart/ltm/TWD" rel="noopener" data-copy="refBot">臺灣銀行黃金牌價</a> ·
+            <a href="https://www.lbma.org.uk/prices-and-data/precious-metal-prices" rel="noopener" data-copy="refLbma">LBMA 倫敦金價</a> ·
+            <a href="https://www.gold.org/goldhub/data/gold-prices" rel="noopener" data-copy="refWgc">世界黃金協會金價</a></li>
+        </ol>
+        <p class="disclaimer" data-copy="disclaimer">本站資料取自第三方網站與中央銀行公開資料，僅供參考，不保證正確性與即時性；實際買賣請以各銀樓、銀行當日報價為準。</p>
+      </section>
     </main>
 
     <script>
@@ -225,7 +308,7 @@
       const $ = (id) => document.getElementById(id);
       const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
       const chartFontSize = Number.parseFloat(css("font-size"));
-      const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
+      const pawnOf = (buy) => Math.round((buy * 0.8) / 100) * 100;  // 80% of the buy price: the cautious estimate
       const DAY = 86400000;
       const rangeButtons = document.querySelectorAll(".range-buttons button");
       const seriesButtons = document.querySelectorAll(".series-buttons button");
@@ -237,16 +320,22 @@
       const messages = {
         zh: {
           locale: "zh-Hant-TW",
-          title: "金價走勢圖",
-          description: "台灣銀樓公會黃金牌價（賣出、買進）與精品估價（賣出價 8 成）走勢對照圖，每天更新。",
+          title: "金價與匯率走勢", tabGold: "黃金參考牌價", tabFx: "外幣匯率", views: "圖表", goldTitle: "黃金參考牌價", goldTitleOn: "{when}{date} 黃金參考牌價", fxTitleOn: "{when}{date} {ccy}{kind}", today: "今日 ", yesterday: "昨日 ", earlier: "", notUpdated: "今日未更新", fxRate: "參考匯率", rateKind: { USD: "收盤匯率", CNY: "參考匯率" }, schedule: "本站每天台北 10:15、17:15 更新", lastUpdated: "最後更新", ccyLabel: "幣別", twd: "新台幣", cvNote: "依最新參考匯率試算，實際以銀行報價為準。", moreFx: "需要更多幣別或銀行買賣價：", moreBot: "臺灣銀行牌告匯率（現金、即期買賣價）", moreTaifex: "期交所每日外幣參考匯率", moreCbc: "中央銀行新臺幣／美元收盤匯率", perUnit: "新台幣元／1 {ccy}",
+          ccyNames: { USD: "美元", CNY: "人民幣" },
+          srcCbc: "中央銀行銀行間收盤匯率", srcTaifex: "期交所每日參考匯率",
+          fxScope: "匯率每天只取一筆：美元是中央銀行 16:00 收盤價，人民幣是期交所每日參考價；實際換匯用的是當下的銀行牌告，盤中會變動。只列出官方每天直接公布新台幣匯率的幣別：美元（中央銀行）與人民幣（臺灣期貨交易所）。日圓、韓元、歐元等其他幣別沒有每天公開的新台幣匯率，經美元換算會和實際報價有落差，所以不顯示；請見下方臺灣銀行牌告匯率。",
+          description: "黃金參考牌價（賣出、買進）、精品估價（買進價 8 成）與美元兌新台幣匯率走勢，每天更新。",
           asOf: "資料日期",
-          sourceBefore: "資料來源：台灣地區銀樓公會公告牌價，由",
+          refOwn: "金價：取自第三方網站",
           sourceLink: "黃金價格資訊站",
-          sourceAfter: " 整理。",
+          sourceAfter: " 整理的參考牌價；", refFx: "匯率：", refFxLink: "中央銀行", refFxMid: "（美元）、", refTaifex: "臺灣期貨交易所", refFxEnd: "（人民幣）",
+          disclaimer: "本站資料取自第三方網站與中央銀行公開資料，僅供參考，不保證正確性與即時性；實際買賣請以各銀樓、銀行當日報價為準。",
+          fxTitle: "外幣匯率", fxChart: "外幣兌新台幣匯率走勢折線圖",
+          refs: "資料來源與參考金價", refIntl: "參考金價：", refBot: "臺灣銀行黃金牌價", refLbma: "LBMA 倫敦金價", refWgc: "世界黃金協會金價",
           latest: "最新牌價",
           unit: "新台幣元／錢",
-          sell: "銀樓賣出價",
-          buy: "銀樓買進價",
+          sell: "參考賣出價",
+          buy: "參考買進價",
           estimate: "精品估價",
           shortSell: "賣出",
           shortBuy: "買進",
@@ -260,8 +349,8 @@
           range1: "1 個月",
           unavailable: "資料累積中",
           series: "顯示的價格",
-          chart: "黃金牌價走勢折線圖",
-          formula: "精品估價 = 銀樓賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。",
+          chart: "黃金參考牌價走勢折線圖",
+          formula: "黃金參考牌價每天上午 10:00 公告一次（週日不公告），盤中不變動。精品估價 = 參考買進價 × 0.8，四捨五入到百位（例：14,040 × 0.8 = 11,232 → 11,200）。實際金額依各業者成色檢驗與利率而定，僅供參考。",
           chartHelp: "滑鼠移到圖上或點選日期可對照當天三個價格；按住 Ctrl（Mac 為 ⌘）捲動滑鼠可放大縮小日期範圍，左右滑動可平移；也可拖曳下方時間軸，拉兩側把手調整範圍長短。",
           theme: "主題",
           themeAuto: "自動",
@@ -273,16 +362,22 @@
         },
         en: {
           locale: "en-US",
-          title: "Gold Price Trends",
-          description: "Daily gold sell and buy prices from Taiwan’s gold dealers’ associations, with jewelry estimates at 80% of the sell price.",
+          title: "Gold & Exchange Rate Trends", tabGold: "Gold reference prices", tabFx: "Exchange rates", views: "Charts", goldTitle: "Gold reference prices", goldTitleOn: "Gold reference prices {when}{date}", fxTitleOn: "{ccy} {kind} {when}{date}", today: "today, ", yesterday: "yesterday, ", earlier: "on ", notUpdated: "Not updated today", fxRate: "Reference rate", rateKind: { USD: "closing rate", CNY: "reference rate" }, schedule: "Updated daily at 10:15 and 17:15 Taipei time", lastUpdated: "last updated", ccyLabel: "Currency", twd: "NT$", cvNote: "Estimated at the latest reference rate; your bank’s quote will differ.", moreFx: "More currencies or bank buy/sell rates: ", moreBot: "Bank of Taiwan posted rates (cash and spot)", moreTaifex: "TAIFEX daily reference rates", moreCbc: "Central Bank NT$/US$ closing rate", perUnit: "NT$ per 1 {ccy}",
+          ccyNames: { USD: "US dollar", CNY: "Chinese yuan" },
+          srcCbc: "Central Bank interbank closing rate", srcTaifex: "TAIFEX daily reference rate",
+          fxScope: "One rate per day: the US dollar is the Central Bank’s 16:00 closing rate and the yuan is TAIFEX’s daily reference rate; real exchanges use your bank’s live posted rate, which moves during the day. Only currencies with an NT$ rate published officially every day are listed: the US dollar (Central Bank) and the Chinese yuan (Taiwan Futures Exchange). Other currencies such as the yen, won and euro have no daily official NT$ rate, and converting through the US dollar would differ from real quotes, so they are not shown. See the Bank of Taiwan posted rates below.",
+          description: "Daily gold reference prices (sell and buy) compiled by a third-party site, jewelry estimates at 80% of the buy price, and the US dollar to New Taiwan dollar rate.",
           asOf: "As of",
-          sourceBefore: "Source: Rates published by Taiwan’s gold dealers’ associations, compiled by",
+          refOwn: "Gold: reference prices compiled by the third-party site",
           sourceLink: "GoldLegend",
-          sourceAfter: ".",
+          sourceAfter: "; ", refFx: "exchange rates: ", refFxLink: "Central Bank of the ROC (Taiwan)", refFxMid: " (US dollar), ", refTaifex: "Taiwan Futures Exchange", refFxEnd: " (Chinese yuan)",
+          disclaimer: "Prices come from a third-party website and the Central Bank’s open data. They are for reference only, with no guarantee of accuracy or timeliness. For actual trades, use your dealer’s or bank’s quote for the day.",
+          fxTitle: "Exchange rates", fxChart: "Foreign currency to New Taiwan dollar exchange rate line chart",
+          refs: "Sources and reference gold prices", refIntl: "Reference prices: ", refBot: "Bank of Taiwan", refLbma: "LBMA Gold Price", refWgc: "World Gold Council",
           latest: "Latest prices",
           unit: "NT$ per Taiwanese mace",
-          sell: "Dealer sell price",
-          buy: "Dealer buy price",
+          sell: "Reference sell price",
+          buy: "Reference buy price",
           estimate: "Jewelry estimate",
           shortSell: "Sell",
           shortBuy: "Buy",
@@ -297,7 +392,7 @@
           unavailable: "More price history needed",
           series: "Prices shown",
           chart: "Gold price history line chart",
-          formula: "Jewelry estimates are calculated as 80% of the dealer sell price, rounded to the nearest NT$100 (14,740 × 0.8 = 11,792, rounded to 11,800). Actual amounts depend on each dealer’s purity assessment and interest rate.",
+          formula: "Gold reference prices are posted once a day at 10:00 (none on Sundays) and do not change during the day. Jewelry estimates are calculated as 80% of the reference buy price, rounded to the nearest NT$100 (14,040 × 0.8 = 11,232, rounded to 11,200). Actual amounts depend on each dealer’s purity assessment and interest rate.",
           chartHelp: "Hover over the chart or select a date to compare prices. Hold Ctrl (⌘ on Mac) and scroll to zoom the date range; scroll sideways to move it. You can also drag the timeline below or its handles.",
           theme: "Theme",
           themeAuto: "Auto",
@@ -310,6 +405,17 @@
       };
 
       let chart;
+      let fxChart;
+      let fxRows = [];
+      let fxAll = {};
+      let lastUpdated = NaN;
+      const CCYS = ["USD", "CNY"]; // only currencies with an officially published NT$ rate; nothing is converted
+      const DIGITS = { USD: 3, CNY: 4 };
+      const AXIS_DIGITS = { USD: 1, CNY: 2 };
+      const SOURCE = { USD: "srcCbc", CNY: "srcTaifex" };
+      const currencyKey = "tw-gold-price-ccy";
+      const savedCcy = readPreference(currencyKey);
+      let ccy = CCYS.includes(savedCcy) ? savedCcy : "USD";
       let rows = [];
       let focus = -1;
       const savedLanguage = readPreference(languageKey);
@@ -326,7 +432,7 @@
         document.querySelectorAll("[data-copy]").forEach((element) => { element.textContent = copy[element.dataset.copy]; });
         document.querySelectorAll("[data-copy-label]").forEach((element) => { element.setAttribute("aria-label", copy[element.dataset.copyLabel]); });
         languageToggle.lang = messages[language === "zh" ? "en" : "zh"].locale;
-        rangeButtons.forEach((button) => { if (button.disabled && !button.hidden) button.title = copy.unavailable; });
+        rangeButtons.forEach((button) => { button.title = button.disabled && !button.hidden ? copy.unavailable : ""; });
         if ($("chart").hidden) chartError.textContent = copy.loadError;
         dateFormat = new Intl.DateTimeFormat(copy.locale, { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
         priceFormat = new Intl.NumberFormat(copy.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -340,12 +446,43 @@
       const fmtDate = (t) => dateFormat.format(t);
       const money = (n) => priceFormat.format(n);
 
+      // the heading names the price date: "today" only when it really is today's price (Taipei time), "yesterday" when
+      // today's isn't out yet (no prices on Sundays; the central bank publishes after our 11:30 run), otherwise just the date
+      function daysAgo(t) {
+        const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" });
+        return Math.round((Date.parse(ymd.format(Date.now())) - Date.parse(ymd.format(t))) / DAY);
+      }
+
+      function titleOn(template, t) {
+        const ago = daysAgo(t);
+        const when = ago === 0 ? copy.today : ago === 1 ? copy.yesterday : copy.earlier;
+        const date = new Intl.DateTimeFormat(copy.locale, { timeZone: "Asia/Taipei", month: "long", day: "numeric" }).format(t);
+        return template.replace("{when}", when).replace("{date}", date);
+      }
+
       function updateQuotes() {
         const last = rows.at(-1);
-        $("asof").textContent = fmtDate(last.t);
+        if (Number.isFinite(lastUpdated)) {
+          $("last-updated").textContent = new Intl.DateTimeFormat(copy.locale, { timeZone: "Asia/Taipei", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(lastUpdated);
+        }
+        $("latest-heading").textContent = titleOn(copy.goldTitleOn, last.t);
+        $("gold-stale").hidden = daysAgo(last.t) === 0;
         $("s-sell").textContent = money(last.sell);
         $("s-buy").textContent = money(last.buy);
         $("s-pawn").textContent = money(last.pawn);
+        if (fxRows.length) {
+          const name = copy.ccyNames[ccy];
+          $("fx-heading").textContent = titleOn(copy.fxTitleOn.replace("{ccy}", name).replace("{kind}", copy.rateKind[ccy]), fxRows.at(-1).t);
+          document.querySelector('[data-copy="fxRate"]').textContent = copy.rateKind[ccy];
+          $("fx-stale").hidden = daysAgo(fxRows.at(-1).t) === 0;
+          $("fx-latest").textContent = fxRows.at(-1).rate.toFixed(DIGITS[ccy]);
+          $("fx-unit").textContent = `${copy.perUnit.replace("{ccy}", name)}，${copy[SOURCE[ccy]]}`.replace("，", language === "zh" ? "，" : ", ");
+          $("cv-ccy-name").textContent = name;
+          const select = $("fx-currency");
+          select.replaceChildren(...CCYS.filter((c) => fxAll[c]?.length).map((c) => new Option(`${copy.ccyNames[c]} ${c}`, c)));
+          select.value = ccy;
+          convert("twd");
+        }
       }
 
       function updateTheme() {
@@ -366,6 +503,8 @@
         applyLanguage();
       });
       applyLanguage();
+      // a page left open overnight must not keep calling yesterday's price "today"
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && rows.length) updateQuotes(); });
 
       function nearest(t) {
         let best = 0;
@@ -408,10 +547,16 @@
         setFocus(index);
       }
 
+      let view = "gold";
+      let mirroring = false;
+      const active = () => (view === "fx" ? fxChart : chart);
+      const activeRows = () => (view === "fx" ? fxRows : rows);
+
       // highlight the button whose length matches the slider window; none when dragged to a custom length
       function syncRange() {
-        const total = (rows.at(-1).t - rows[0].t) / DAY;
-        const dz = chart.getOption().dataZoom[1];
+        const data = activeRows();
+        const total = (data.at(-1).t - data[0].t) / DAY;
+        const dz = active().getOption().dataZoom[1];
         const days = ((dz.end - dz.start) / 100) * total;
         rangeButtons.forEach((b) => {
           const want = Math.min(+b.dataset.months * 30.44, total);
@@ -421,13 +566,58 @@
         if (!rangeDates.hidden) rangeDates.textContent = `${fmtDate(dz.startValue)} – ${fmtDate(dz.endValue)}`;
       }
 
+      // a range more than a month longer than the active chart's data shows nothing new; enabled again once history grows
+      function updateRangeButtons() {
+        const data = activeRows();
+        const spanDays = (data.at(-1).t - data[0].t) / DAY;
+        rangeButtons.forEach((b) => {
+          const months = +b.dataset.months;
+          b.disabled = months * 30.44 - 31 > spanDays;
+          if (months >= 36) b.hidden = b.disabled;
+          b.title = !b.hidden && b.disabled ? copy.unavailable : "";
+        });
+      }
+
       function setRange(months) {
-        const end = rows.at(-1).t;
-        chart.dispatchAction({ type: "dataZoom", startValue: Math.max(rows[0].t, end - months * 30.44 * DAY), endValue: end });
-        focus = -1;
-        setFocus(rows.length - 1);
+        const data = activeRows();
+        const end = data.at(-1).t;
+        active().dispatchAction({ type: "dataZoom", startValue: Math.max(data[0].t, end - months * 30.44 * DAY), endValue: end });
+        if (view === "gold") {
+          focus = -1;
+          setFocus(rows.length - 1);
+        }
         syncRange();
       }
+
+      // both charts always show the same dates, so switching tabs keeps your place
+      function mirror(from, to) {
+        if (mirroring || !to) return;
+        const dz = from.getOption().dataZoom[1];
+        if (!Number.isFinite(dz.startValue)) return;
+        mirroring = true;
+        to.dispatchAction({ type: "dataZoom", startValue: dz.startValue, endValue: dz.endValue });
+        mirroring = false;
+      }
+
+      function zoomUI() {
+        return [
+          // window size changes via the slider handles or Ctrl/⌘ + wheel; dragging the middle or the chart pans at a fixed width
+          { type: "inside", filterMode: "none", zoomOnMouseWheel: false, moveOnMouseWheel: false },
+          { type: "slider", filterMode: "none", brushSelect: false, bottom: 12, height: 24, showDetail: false,
+            borderColor: css("--line"), fillerColor: css("--wash"),
+            handleIcon: "path://M-4,-8 L4,-8 L4,8 L-4,8 Z",
+            handleSize: "85%",
+            handleStyle: { color: css("--paper"), borderColor: css("--accent"), borderWidth: 1.5 },
+            moveHandleSize: 4, moveHandleStyle: { color: css("--accent"), opacity: 0.6 },
+            emphasis: { handleStyle: { borderColor: css("--ink") }, moveHandleStyle: { color: css("--ink"), opacity: 0.8 } },
+            dataBackground: { lineStyle: { color: css("--muted"), opacity: 0.35 }, areaStyle: { color: css("--line"), opacity: 0.5 } },
+            selectedDataBackground: { lineStyle: { color: css("--muted") }, areaStyle: { color: css("--line") } } },
+        ];
+      }
+
+      const timeAxis = () => ({ type: "time", axisLine: { lineStyle: { color: css("--line") } }, axisTick: { show: false },
+        axisLabel: { color: css("--muted"), fontSize: chartFontSize, hideOverlap: true,
+          formatter: { month: language === "zh" ? "{M}月" : "{MMM}" } }, splitLine: { show: false } });
 
       function renderChart() {
         const line = (key, color, width, type = "solid") => ({
@@ -441,25 +631,11 @@
           grid: { left: Math.ceil(chartFontSize * 4.25), right: 16, top: Math.ceil(chartFontSize * 2.25), bottom: 72 },
           legend: { show: false },
           tooltip: { trigger: "axis", showContent: false, axisPointer: { type: "line", lineStyle: { color: "transparent" } } },
-          xAxis: { type: "time", axisLine: { lineStyle: { color: css("--line") } }, axisTick: { show: false },
-            axisLabel: { color: css("--muted"), fontSize: chartFontSize, hideOverlap: true,
-              formatter: { month: language === "zh" ? "{M}月" : "{MMM}" } }, splitLine: { show: false } },
+          xAxis: timeAxis(),
           yAxis: { type: "value", scale: true, axisLine: { show: false }, axisTick: { show: false },
             axisLabel: { color: css("--muted"), fontSize: chartFontSize, formatter: (v) => v.toLocaleString(copy.locale) },
             splitLine: { lineStyle: { color: css("--line") } } },
-          dataZoom: [
-            // window size changes only via the slider handles; dragging the middle or the chart pans at a fixed width
-            { type: "inside", filterMode: "none", zoomOnMouseWheel: false, moveOnMouseWheel: false },
-            { type: "slider", filterMode: "none", brushSelect: false, bottom: 12, height: 24, showDetail: false,
-              borderColor: css("--line"), fillerColor: css("--wash"),
-              handleIcon: "path://M-4,-8 L4,-8 L4,8 L-4,8 Z",
-              handleSize: "85%",
-              handleStyle: { color: css("--paper"), borderColor: css("--accent"), borderWidth: 1.5 },
-              moveHandleSize: 4, moveHandleStyle: { color: css("--accent"), opacity: 0.6 },
-              emphasis: { handleStyle: { borderColor: css("--ink") }, moveHandleStyle: { color: css("--ink"), opacity: 0.8 } },
-              dataBackground: { lineStyle: { color: css("--muted"), opacity: 0.35 }, areaStyle: { color: css("--line"), opacity: 0.5 } },
-              selectedDataBackground: { lineStyle: { color: css("--muted") }, areaStyle: { color: css("--line") } } },
-          ],
+          dataZoom: zoomUI(),
           series: [
             line("sell", css("--sell"), 2.25),
             line("buy", css("--buy"), 1.75),
@@ -467,39 +643,113 @@
           ],
         });
         refreshFocus();
+        renderFx();
+      }
+
+      function renderFx() {
+        if (!fxChart) return;
+        fxChart.setOption({
+          animation: false,
+          textStyle: { fontFamily: css("--sans"), fontSize: chartFontSize },
+          grid: { left: Math.ceil(chartFontSize * 4.25), right: 16, top: Math.ceil(chartFontSize * 2.25), bottom: 72 },
+          tooltip: { trigger: "axis", backgroundColor: css("--paper"), borderColor: css("--line"), textStyle: { color: css("--ink") },
+            formatter: ([p]) => `${fmtDate(p.value[0])}<br><b>${p.value[1].toFixed(DIGITS[ccy])}</b>` },
+          xAxis: timeAxis(),
+          yAxis: { type: "value", scale: true, axisLine: { show: false }, axisTick: { show: false },
+            axisLabel: { color: css("--muted"), fontSize: chartFontSize, formatter: (v) => v.toFixed(AXIS_DIGITS[ccy]) }, splitLine: { lineStyle: { color: css("--line") } } },
+          dataZoom: zoomUI(),
+          series: [{ type: "line", showSymbol: false, lineStyle: { width: 2, color: css("--accent") }, itemStyle: { color: css("--accent") },
+            data: fxRows.map((r) => [r.t, r.rate]) }],
+        });
+      }
+
+      // ECharts' inside dataZoom swallows every wheel event over the plot even with wheel zoom/move turned off,
+      // so the page can't scroll. Catch the wheel first (capture phase):
+      // vertical scrolls the page, horizontal pans time, Ctrl/⌘ + wheel (and trackpad pinch) zooms the date range.
+      function handleWheel(el, getChart, getRows) {
+        el.addEventListener("wheel", (e) => {
+          e.stopPropagation();
+          const c = getChart();
+          const data = getRows();
+          const zoom = e.ctrlKey || e.metaKey;
+          if (!c || (!zoom && Math.abs(e.deltaX) <= Math.abs(e.deltaY))) return;
+          e.preventDefault(); // also stops the browser's own Ctrl + wheel page zoom
+          const { start, end } = c.getOption().dataZoom[0];
+          const span = end - start;
+          if (zoom) {
+            const minSpan = Math.min(100, (7 * DAY / (data.at(-1).t - data[0].t)) * 100); // never narrower than a week
+            const next = Math.max(minSpan, Math.min(100, span * Math.exp(e.deltaY * 0.01)));
+            const pivot = Math.max(0, Math.min(1, e.offsetX / c.getWidth())); // keep the date under the cursor in place
+            const s = Math.max(0, Math.min(100 - next, start + (span - next) * pivot));
+            c.dispatchAction({ type: "dataZoom", start: s, end: s + next });
+            return;
+          }
+          const shift = Math.max(-start, Math.min(100 - end, (e.deltaX / c.getWidth()) * span));
+          if (shift) c.dispatchAction({ type: "dataZoom", start: start + shift, end: end + shift });
+        }, { capture: true, passive: false });
+      }
+
+      const tabs = document.querySelectorAll(".chart-tabs [role=tab]");
+      function showView(next) {
+        view = next;
+        tabs.forEach((t) => {
+          const on = t.dataset.view === view;
+          t.setAttribute("aria-selected", String(on));
+          t.tabIndex = on ? 0 : -1;
+        });
+        $("panel-gold").hidden = view !== "gold";
+        $("panel-fx").hidden = view !== "fx";
+        active().resize(); // a chart can't measure itself while its panel is hidden
+        if (view === "gold") refreshFocus();
+        updateRangeButtons();
+        syncRange();
+      }
+
+      const amount = (v) => Number.parseFloat(String(v).replace(/,/g, ""));
+      // the converter works from the latest reference rate; whichever box you type in drives the other
+      function convert(from) {
+        const rate = fxRows.at(-1)?.rate;
+        const fmt = new Intl.NumberFormat(copy.locale, { maximumFractionDigits: 2 });
+        const src = $(from === "twd" ? "cv-twd" : "cv-fx");
+        const dst = $(from === "twd" ? "cv-fx" : "cv-twd");
+        const n = amount(src.value);
+        dst.value = rate && Number.isFinite(n) ? fmt.format(from === "twd" ? n / rate : n * rate) : "";
+      }
+
+      function setCurrency(next) {
+        ccy = next;
+        savePreference(currencyKey, ccy);
+        fxRows = (fxAll[ccy] || []).map((r) => ({ t: Date.parse(`${r.date}T16:00:00+08:00`), rate: r.rate }));
+        renderFx();
+        updateQuotes();
+        mirror(chart, fxChart); // keep the same dates as the gold chart
+        if (view === "fx") { updateRangeButtons(); syncRange(); }
       }
 
       async function main() {
         const data = await (await fetch(`data/prices.json?t=${Date.now()}`)).json();
-        rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell) }));
+        rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.buy) }));
+        fxAll = data.fx || {};
+        lastUpdated = Date.parse(data.updated_at);
+        if (!fxAll[ccy]?.length) ccy = "USD";
+        fxRows = (fxAll[ccy] || []).map((r) => ({ t: Date.parse(`${r.date}T16:00:00+08:00`), rate: r.rate }));
+        $("fx-currency").addEventListener("change", (e) => setCurrency(e.target.value));
+        $("cv-twd").addEventListener("input", () => convert("twd"));
+        $("cv-fx").addEventListener("input", () => convert("fx"));
         updateQuotes();
 
-        // ECharts' inside dataZoom swallows every wheel event over the plot even with wheel zoom/move turned off,
-        // so the page can't scroll. Catch the wheel first (capture phase):
-        // vertical scrolls the page, horizontal pans time, Ctrl/⌘ + wheel (and trackpad pinch) zooms the date range.
-        $("chart").addEventListener("wheel", (e) => {
-          e.stopPropagation();
-          const zoom = e.ctrlKey || e.metaKey;
-          if (!zoom && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-          e.preventDefault(); // also stops the browser's own Ctrl + wheel page zoom
-          const { start, end } = chart.getOption().dataZoom[0];
-          const span = end - start;
-          if (zoom) {
-            const minSpan = Math.min(100, (7 * DAY / (rows.at(-1).t - rows[0].t)) * 100); // never narrower than a week
-            const next = Math.max(minSpan, Math.min(100, span * Math.exp(e.deltaY * 0.01)));
-            const pivot = Math.max(0, Math.min(1, e.offsetX / chart.getWidth())); // keep the date under the cursor in place
-            const s = Math.max(0, Math.min(100 - next, start + (span - next) * pivot));
-            chart.dispatchAction({ type: "dataZoom", start: s, end: s + next });
-            return;
-          }
-          const shift = Math.max(-start, Math.min(100 - end, (e.deltaX / chart.getWidth()) * span));
-          if (shift) chart.dispatchAction({ type: "dataZoom", start: start + shift, end: end + shift });
-        }, { capture: true, passive: false });
+        handleWheel($("chart"), () => chart, () => rows);
         chart = echarts.init($("chart"), null, { renderer: "svg", locale: "EN" });
+        if (fxRows.length) {
+          $("tab-fx").hidden = false;
+          handleWheel($("fx-chart"), () => fxChart, () => fxRows);
+          fxChart = echarts.init($("fx-chart"), null, { renderer: "svg", locale: "EN", width: $("chart").clientWidth, height: $("chart").clientHeight });
+        }
         renderChart();
 
         chart.on("updateAxisPointer", (e) => { const a = e.axesInfo?.[0]; if (a) setFocus(nearest(a.value)); });
-        chart.on("datazoom", () => { refreshFocus(); syncRange(); });
+        chart.on("datazoom", () => { refreshFocus(); if (view === "gold") syncRange(); mirror(chart, fxChart); });
+        fxChart?.on("datazoom", () => { if (view === "fx") syncRange(); mirror(fxChart, chart); });
         chart.on("legendselectchanged", ({ selected }) => {
           seriesButtons.forEach((button) => {
             button.setAttribute("aria-pressed", String(selected[button.dataset.series]));
@@ -510,17 +760,20 @@
           button.disabled = false;
           button.addEventListener("click", () => chart.dispatchAction({ type: "legendToggleSelect", name: button.dataset.series }));
         });
-        const spanDays = (rows.at(-1).t - rows[0].t) / DAY;
-        rangeButtons.forEach((b) => {
-          const months = +b.dataset.months;
-          // a range more than a month longer than the data shows nothing new; enabled again once history grows
-          b.disabled = months * 30.44 - 31 > spanDays;
-          if (months >= 36) b.hidden = b.disabled;
-          else if (b.disabled) b.title = copy.unavailable;
-          b.addEventListener("click", () => setRange(months));
+        rangeButtons.forEach((b) => b.addEventListener("click", () => setRange(+b.dataset.months)));
+        tabs.forEach((t) => t.addEventListener("click", () => showView(t.dataset.view)));
+        // arrow keys move between tabs, as screen-reader users expect from a tablist
+        $("tab-gold").parentElement.addEventListener("keydown", (e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          const visible = [...tabs].filter((t) => !t.hidden);
+          const i = visible.findIndex((t) => t.dataset.view === view);
+          const next = visible[(i + (e.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length];
+          next.focus();
+          showView(next.dataset.view);
         });
+        updateRangeButtons();
         setRange(6);
-        addEventListener("resize", () => { chart.resize(); refreshFocus(); });
+        addEventListener("resize", () => { active().resize(); if (view === "gold") refreshFocus(); });
       }
 
       addEventListener("DOMContentLoaded", () => {
