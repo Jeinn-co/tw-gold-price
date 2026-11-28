@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>金價與匯率走勢</title>
-    <meta name="description" content="黃金參考牌價（賣出、買進）、精品估價（買進價 8 成）與美元兌新台幣匯率走勢，每天更新。" />
+    <meta name="description" content="黃金參考牌價（賣出、買進）、精品估價（賣出價 8 成）與美元兌新台幣匯率走勢，每天更新。" />
     <script>
       const themeKey = "tw-gold-price-theme";
       const languageKey = "tw-gold-price-lang";
@@ -170,6 +170,11 @@
         .chart-toolbar { display: block; }
         .range-buttons, .series-buttons { gap: 0 8px; }
         .range-buttons button, .series-buttons button { padding-inline: 0; }
+        .range-buttons button { padding-inline: 8px; }
+        .chart-tabs button { padding: 0 12px; font-size: 1.0625rem; }
+        .converter label { flex: 1 1 100%; }
+        .converter input { flex: 1; width: auto; min-width: 0; }
+        .converter > span[aria-hidden] { display: none; }
         #chart, #fx-chart { height: 380px; }
       }
     </style>
@@ -239,7 +244,7 @@
           </div>
         </div>
         <div id="chart" role="img" data-copy-label="chart" aria-label="黃金參考牌價走勢折線圖"></div>
-        <p class="note"><span data-copy="formula">黃金參考牌價每天上午 10:00 公告一次（週日不公告），盤中不變動。精品估價 = 參考買進價 × 0.8，四捨五入到百位（例：14,040 × 0.8 = 11,232 → 11,200）。實際金額依各業者成色檢驗與利率而定，僅供參考。</span></p>
+        <p class="note"><span data-copy="formula">黃金參考牌價每天上午 10:00 公告一次（週日不公告），盤中不變動。精品估價 = 參考賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。</span></p>
       </div>
 
       <div id="panel-fx" role="tabpanel" aria-labelledby="tab-fx" hidden>
@@ -310,7 +315,7 @@
       const $ = (id) => document.getElementById(id);
       const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
       const chartFontSize = Number.parseFloat(css("font-size"));
-      const pawnOf = (buy) => Math.round((buy * 0.8) / 100) * 100;  // 80% of the buy price: the cautious estimate
+      const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
       const DAY = 86400000;
       const rangeButtons = document.querySelectorAll(".range-buttons button");
       const seriesButtons = document.querySelectorAll(".series-buttons button");
@@ -326,7 +331,7 @@
           ccyNames: { USD: "美元", CNY: "人民幣" },
           srcCbc: "中央銀行銀行間收盤匯率", srcTaifex: "期交所每日參考匯率",
           fxScope: "匯率每天只取一筆：美元是中央銀行 16:00 收盤價，人民幣是期交所每日參考價；實際換匯用的是當下的銀行牌告，盤中會變動。只列出官方每天直接公布新台幣匯率的幣別：美元（中央銀行）與人民幣（臺灣期貨交易所）。日圓、韓元、歐元等其他幣別沒有每天公開的新台幣匯率，經美元換算會和實際報價有落差，所以不顯示；請見下方臺灣銀行牌告匯率。",
-          description: "黃金參考牌價（賣出、買進）、精品估價（買進價 8 成）與美元兌新台幣匯率走勢，每天更新。",
+          description: "黃金參考牌價（賣出、買進）、精品估價（賣出價 8 成）與美元兌新台幣匯率走勢，每天更新。",
           asOf: "資料日期",
           refOwn: "金價：取自第三方網站",
           sourceLink: "黃金價格資訊站",
@@ -352,7 +357,7 @@
           unavailable: "資料累積中",
           series: "顯示的價格",
           chart: "黃金參考牌價走勢折線圖",
-          formula: "黃金參考牌價每天上午 10:00 公告一次（週日不公告），盤中不變動。精品估價 = 參考買進價 × 0.8，四捨五入到百位（例：14,040 × 0.8 = 11,232 → 11,200）。實際金額依各業者成色檢驗與利率而定，僅供參考。",
+          formula: "黃金參考牌價每天上午 10:00 公告一次（週日不公告），盤中不變動。精品估價 = 參考賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。",
           chartHelp: "滑鼠移到圖上或點選日期可對照當天三個價格；按住 Ctrl（Mac 為 ⌘）捲動滑鼠可放大縮小日期範圍，左右滑動可平移；也可拖曳下方時間軸，拉兩側把手調整範圍長短。",
           theme: "主題",
           themeAuto: "自動",
@@ -368,7 +373,7 @@
           ccyNames: { USD: "US dollar", CNY: "Chinese yuan" },
           srcCbc: "Central Bank interbank closing rate", srcTaifex: "TAIFEX daily reference rate",
           fxScope: "One rate per day: the US dollar is the Central Bank’s 16:00 closing rate and the yuan is TAIFEX’s daily reference rate; real exchanges use your bank’s live posted rate, which moves during the day. Only currencies with an NT$ rate published officially every day are listed: the US dollar (Central Bank) and the Chinese yuan (Taiwan Futures Exchange). Other currencies such as the yen, won and euro have no daily official NT$ rate, and converting through the US dollar would differ from real quotes, so they are not shown. See the Bank of Taiwan posted rates below.",
-          description: "Daily gold reference prices (sell and buy) compiled by a third-party site, jewelry estimates at 80% of the buy price, and the US dollar to New Taiwan dollar rate.",
+          description: "Daily gold reference prices (sell and buy) compiled by a third-party site, jewelry estimates at 80% of the sell price, and the US dollar to New Taiwan dollar rate.",
           asOf: "As of",
           refOwn: "Gold: reference prices compiled by the third-party site",
           sourceLink: "GoldLegend",
@@ -394,7 +399,7 @@
           unavailable: "More price history needed",
           series: "Prices shown",
           chart: "Gold price history line chart",
-          formula: "Gold reference prices are posted once a day at 10:00 (none on Sundays) and do not change during the day. Jewelry estimates are calculated as 80% of the reference buy price, rounded to the nearest NT$100 (14,040 × 0.8 = 11,232, rounded to 11,200). Actual amounts depend on each dealer’s purity assessment and interest rate.",
+          formula: "Gold reference prices are posted once a day at 10:00 (none on Sundays) and do not change during the day. Jewelry estimates are calculated as 80% of the reference sell price, rounded to the nearest NT$100 (14,740 × 0.8 = 11,792, rounded to 11,800). Actual amounts depend on each dealer’s purity assessment and interest rate.",
           chartHelp: "Hover over the chart or select a date to compare prices. Hold Ctrl (⌘ on Mac) and scroll to zoom the date range; scroll sideways to move it. You can also drag the timeline below or its handles.",
           theme: "Theme",
           themeAuto: "Auto",
@@ -702,7 +707,6 @@
         });
         $("panel-gold").hidden = view !== "gold";
         $("panel-fx").hidden = view !== "fx";
-        active().resize(); // a chart can't measure itself while its panel is hidden
         if (view === "gold") refreshFocus();
         updateRangeButtons();
         syncRange();
@@ -744,7 +748,7 @@
 
       async function main() {
         const data = await (await fetch(`data/prices.json?t=${Date.now()}`)).json();
-        rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.buy) }));
+        rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell) }));
         fxAll = data.fx || {};
         lastUpdated = Date.parse(data.updated_at);
         if (!fxAll[ccy]?.length) ccy = "USD";
@@ -759,7 +763,8 @@
         if (fxRows.length) {
           $("tab-fx").hidden = false;
           handleWheel($("fx-chart"), () => fxChart, () => fxRows);
-          fxChart = echarts.init($("fx-chart"), null, { renderer: "svg", locale: "EN", width: $("chart").clientWidth, height: $("chart").clientHeight });
+          // no fixed width/height: ECharts would keep it on every resize and overflow small screens
+          fxChart = echarts.init($("fx-chart"), null, { renderer: "svg", locale: "EN" });
         }
         renderChart();
 
@@ -789,7 +794,10 @@
         });
         updateRangeButtons();
         setRange(6);
-        addEventListener("resize", () => { active().resize(); if (view === "gold") refreshFocus(); });
+        // charts follow their own box automatically: window resize, phone rotation, or a tab coming out of hiding
+        // a hidden tab reports width 0: skip it until it is shown
+        new ResizeObserver(([e]) => { if (e.contentRect.width) { chart.resize(); refreshFocus(); } }).observe($("chart"));
+        if (fxChart) new ResizeObserver(([e]) => { if (e.contentRect.width) fxChart.resize(); }).observe($("fx-chart"));
       }
 
       addEventListener("DOMContentLoaded", () => {
