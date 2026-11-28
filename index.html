@@ -631,12 +631,36 @@
         });
       }
 
-      function setRange(months) {
+      function setRange(months, instant = false) {
         const data = activeRows();
         const end = data.at(-1).t;
-        active().dispatchAction({ type: "dataZoom", startValue: Math.max(data[0].t, end - months * 30.44 * DAY), endValue: end });
+        glideTo(active(), Math.max(data[0].t, end - months * 30.44 * DAY), end, instant);
         if (view === "gold") clearFocus();
-        syncRange();
+      }
+
+      // ECharts doesn't animate a dataZoom change (lines and axes jump), so range buttons tween the window ourselves:
+      // ~0.45 s of small dataZoom steps. Summary, marks and the other chart catch up on the last step.
+      let tweening = false;
+      let glideId = 0;
+      function glideTo(c, startValue, endValue, instant = false) {
+        const dz = c.getOption().dataZoom[1];
+        const [s0, e0] = [dz.startValue, dz.endValue];
+        const id = ++glideId;
+        if (instant || !Number.isFinite(s0) || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          tweening = false;
+          c.dispatchAction({ type: "dataZoom", startValue, endValue });
+          return;
+        }
+        const t0 = performance.now();
+        const step = (now) => {
+          if (id !== glideId) return; // a newer click took over
+          const k = Math.min(1, (now - t0) / 450);
+          const ease = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+          tweening = k < 1;
+          c.dispatchAction({ type: "dataZoom", startValue: s0 + (startValue - s0) * ease, endValue: e0 + (endValue - e0) * ease });
+          if (k < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
       }
 
       // both charts always show the same dates, so switching tabs keeps your place
@@ -813,8 +837,8 @@
 
         chart.on("updateAxisPointer", (e) => { const a = e.axesInfo?.[0]; if (a) setFocus(nearest(a.value)); });
         chart.on("globalout", clearFocus);
-        chart.on("datazoom", () => { refreshFocus(); if (view === "gold") syncRange(); updateSummary(); mirror(chart, fxChart); });
-        fxChart?.on("datazoom", () => { if (view === "fx") syncRange(); mirror(fxChart, chart); });
+        chart.on("datazoom", () => { refreshFocus(); if (tweening) return; if (view === "gold") syncRange(); updateSummary(); mirror(chart, fxChart); });
+        fxChart?.on("datazoom", () => { if (tweening) return; if (view === "fx") syncRange(); mirror(fxChart, chart); });
         chart.on("legendselectchanged", ({ selected }) => {
           seriesButtons.forEach((button) => {
             button.setAttribute("aria-pressed", String(selected[button.dataset.series]));
@@ -838,7 +862,7 @@
           showView(next.dataset.view);
         });
         updateRangeButtons();
-        setRange(6);
+        setRange(6, true); // first paint: no animation
         // charts follow their own box automatically: window resize, phone rotation, or a tab coming out of hiding
         // a hidden tab reports width 0: skip it until it is shown
         new ResizeObserver(([e]) => { if (e.contentRect.width) { chart.resize(); refreshFocus(); } }).observe($("chart"));
