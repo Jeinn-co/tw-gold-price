@@ -138,6 +138,8 @@
       .converter input { width: 11rem; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper);
         color: var(--ink); font: inherit; font-size: 1.125rem; font-variant-numeric: tabular-nums; text-align: end; }
       .converter input:focus { border-color: var(--accent); }
+      /* a hint, not a value: light and in words so it can't be mistaken for a typed amount */
+      .converter input::placeholder { color: var(--muted); opacity: 0.5; font-size: 0.95rem; }
       .converter small { flex-basis: 100%; color: var(--muted); }
       .more-fx { margin: 4px 0 12px; color: var(--muted); line-height: 1.7; }
       .more-fx a { color: inherit; text-underline-offset: 0.2em; }
@@ -257,9 +259,9 @@
           </dl>
         </section>
         <form class="converter" id="converter" onsubmit="return false">
-          <label><span data-copy="twd">新台幣</span> <input id="cv-twd" inputmode="decimal" autocomplete="off" placeholder="10,000" /></label>
+          <label><span data-copy="twd">新台幣</span> <input id="cv-twd" inputmode="decimal" autocomplete="off" placeholder="輸入金額" data-copy-placeholder="amountHint" /></label>
           <span aria-hidden="true">⇄</span>
-          <label><span id="cv-ccy-name">美元</span> <input id="cv-fx" inputmode="decimal" autocomplete="off" /></label>
+          <label><span id="cv-ccy-name">美元</span> <input id="cv-fx" inputmode="decimal" autocomplete="off" placeholder="輸入金額" data-copy-placeholder="amountHint" /></label>
           <small data-copy="cvNote">依最新參考匯率試算，實際以銀行報價為準。</small>
         </form>
         <p class="more-fx" data-copy="fxScope">匯率每天只取一筆：美元是中央銀行 16:00 收盤價，人民幣是期交所每日參考價；實際換匯用的是當下的銀行牌告，盤中會變動。只列出官方每天直接公布新台幣匯率的幣別：美元（中央銀行）與人民幣（臺灣期貨交易所）。日圓、韓元、歐元等其他幣別沒有每天公開的新台幣匯率，經美元換算會和實際報價有落差，所以不顯示；請見下方臺灣銀行牌告匯率。</p>
@@ -320,7 +322,7 @@
       const messages = {
         zh: {
           locale: "zh-Hant-TW",
-          title: "金價與匯率走勢", tabGold: "黃金參考牌價", tabFx: "外幣匯率", views: "圖表", goldTitle: "黃金參考牌價", goldTitleOn: "{when}{date} 黃金參考牌價", fxTitleOn: "{when}{date} {ccy}{kind}", today: "今日 ", yesterday: "昨日 ", earlier: "", notUpdated: "今日未更新", fxRate: "參考匯率", rateKind: { USD: "收盤匯率", CNY: "參考匯率" }, schedule: "本站每天台北 10:15、17:15 更新", lastUpdated: "最後更新", ccyLabel: "幣別", twd: "新台幣", cvNote: "依最新參考匯率試算，實際以銀行報價為準。", moreFx: "需要更多幣別或銀行買賣價：", moreBot: "臺灣銀行牌告匯率（現金、即期買賣價）", moreTaifex: "期交所每日外幣參考匯率", moreCbc: "中央銀行新臺幣／美元收盤匯率", perUnit: "新台幣元／1 {ccy}",
+          title: "金價與匯率走勢", tabGold: "黃金參考牌價", tabFx: "外幣匯率", views: "圖表", goldTitle: "黃金參考牌價", goldTitleOn: "{when}{date} 黃金參考牌價", fxTitleOn: "{when}{date} {ccy}{kind}", today: "今日 ", yesterday: "昨日 ", earlier: "", notUpdated: "今日未更新", fxRate: "參考匯率", rateKind: { USD: "收盤匯率", CNY: "參考匯率" }, schedule: "本站每天台北 10:15、17:15 更新", lastUpdated: "最後更新", ccyLabel: "幣別", twd: "新台幣", amountHint: "輸入金額", cvNote: "依最新參考匯率試算，實際以銀行報價為準。", moreFx: "需要更多幣別或銀行買賣價：", moreBot: "臺灣銀行牌告匯率（現金、即期買賣價）", moreTaifex: "期交所每日外幣參考匯率", moreCbc: "中央銀行新臺幣／美元收盤匯率", perUnit: "新台幣元／1 {ccy}",
           ccyNames: { USD: "美元", CNY: "人民幣" },
           srcCbc: "中央銀行銀行間收盤匯率", srcTaifex: "期交所每日參考匯率",
           fxScope: "匯率每天只取一筆：美元是中央銀行 16:00 收盤價，人民幣是期交所每日參考價；實際換匯用的是當下的銀行牌告，盤中會變動。只列出官方每天直接公布新台幣匯率的幣別：美元（中央銀行）與人民幣（臺灣期貨交易所）。日圓、韓元、歐元等其他幣別沒有每天公開的新台幣匯率，經美元換算會和實際報價有落差，所以不顯示；請見下方臺灣銀行牌告匯率。",
@@ -362,7 +364,7 @@
         },
         en: {
           locale: "en-US",
-          title: "Gold & Exchange Rate Trends", tabGold: "Gold reference prices", tabFx: "Exchange rates", views: "Charts", goldTitle: "Gold reference prices", goldTitleOn: "Gold reference prices {when}{date}", fxTitleOn: "{ccy} {kind} {when}{date}", today: "today, ", yesterday: "yesterday, ", earlier: "on ", notUpdated: "Not updated today", fxRate: "Reference rate", rateKind: { USD: "closing rate", CNY: "reference rate" }, schedule: "Updated daily at 10:15 and 17:15 Taipei time", lastUpdated: "last updated", ccyLabel: "Currency", twd: "NT$", cvNote: "Estimated at the latest reference rate; your bank’s quote will differ.", moreFx: "More currencies or bank buy/sell rates: ", moreBot: "Bank of Taiwan posted rates (cash and spot)", moreTaifex: "TAIFEX daily reference rates", moreCbc: "Central Bank NT$/US$ closing rate", perUnit: "NT$ per 1 {ccy}",
+          title: "Gold & Exchange Rate Trends", tabGold: "Gold reference prices", tabFx: "Exchange rates", views: "Charts", goldTitle: "Gold reference prices", goldTitleOn: "Gold reference prices {when}{date}", fxTitleOn: "{ccy} {kind} {when}{date}", today: "today, ", yesterday: "yesterday, ", earlier: "on ", notUpdated: "Not updated today", fxRate: "Reference rate", rateKind: { USD: "closing rate", CNY: "reference rate" }, schedule: "Updated daily at 10:15 and 17:15 Taipei time", lastUpdated: "last updated", ccyLabel: "Currency", twd: "NT$", amountHint: "Amount", cvNote: "Estimated at the latest reference rate; your bank’s quote will differ.", moreFx: "More currencies or bank buy/sell rates: ", moreBot: "Bank of Taiwan posted rates (cash and spot)", moreTaifex: "TAIFEX daily reference rates", moreCbc: "Central Bank NT$/US$ closing rate", perUnit: "NT$ per 1 {ccy}",
           ccyNames: { USD: "US dollar", CNY: "Chinese yuan" },
           srcCbc: "Central Bank interbank closing rate", srcTaifex: "TAIFEX daily reference rate",
           fxScope: "One rate per day: the US dollar is the Central Bank’s 16:00 closing rate and the yuan is TAIFEX’s daily reference rate; real exchanges use your bank’s live posted rate, which moves during the day. Only currencies with an NT$ rate published officially every day are listed: the US dollar (Central Bank) and the Chinese yuan (Taiwan Futures Exchange). Other currencies such as the yen, won and euro have no daily official NT$ rate, and converting through the US dollar would differ from real quotes, so they are not shown. See the Bank of Taiwan posted rates below.",
@@ -431,6 +433,7 @@
         document.querySelector('meta[name="description"]').content = copy.description;
         document.querySelectorAll("[data-copy]").forEach((element) => { element.textContent = copy[element.dataset.copy]; });
         document.querySelectorAll("[data-copy-label]").forEach((element) => { element.setAttribute("aria-label", copy[element.dataset.copyLabel]); });
+        document.querySelectorAll("[data-copy-placeholder]").forEach((element) => { element.placeholder = copy[element.dataset.copyPlaceholder]; });
         languageToggle.lang = messages[language === "zh" ? "en" : "zh"].locale;
         rangeButtons.forEach((button) => { button.title = button.disabled && !button.hidden ? copy.unavailable : ""; });
         if ($("chart").hidden) chartError.textContent = copy.loadError;
@@ -707,6 +710,19 @@
 
       const amount = (v) => Number.parseFloat(String(v).replace(/,/g, ""));
       // the converter works from the latest reference rate; whichever box you type in drives the other
+      // thousands separators while typing; the caret stays after the same digit so editing mid-number doesn't jump
+      function groupTyped(input) {
+        const caret = input.selectionStart ?? input.value.length;
+        const kept = input.value.slice(0, caret).replace(/[^\d.]/g, "").length; // digits and dot left of the caret
+        let [int = "", ...dec] = input.value.replace(/[^\d.]/g, "").split(".");
+        int = int.replace(/^0+(?=\d)/, "");
+        const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (dec.length ? `.${dec.join("").slice(0, 2)}` : "");
+        input.value = grouped;
+        let pos = 0;
+        for (let seen = 0; pos < grouped.length && seen < kept; pos++) if (grouped[pos] !== ",") seen++;
+        input.setSelectionRange(pos, pos);
+      }
+
       function convert(from) {
         const rate = fxRows.at(-1)?.rate;
         const fmt = new Intl.NumberFormat(copy.locale, { maximumFractionDigits: 2 });
@@ -734,8 +750,8 @@
         if (!fxAll[ccy]?.length) ccy = "USD";
         fxRows = (fxAll[ccy] || []).map((r) => ({ t: Date.parse(`${r.date}T16:00:00+08:00`), rate: r.rate }));
         $("fx-currency").addEventListener("change", (e) => setCurrency(e.target.value));
-        $("cv-twd").addEventListener("input", () => convert("twd"));
-        $("cv-fx").addEventListener("input", () => convert("fx"));
+        $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); convert("twd"); });
+        $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); convert("fx"); });
         updateQuotes();
 
         handleWheel($("chart"), () => chart, () => rows);
