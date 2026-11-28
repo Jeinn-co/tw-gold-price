@@ -3,111 +3,344 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>金價圖</title>
+    <title>金價走勢圖</title>
     <meta name="description" content="台灣銀樓公會黃金牌價（賣出、買進）與精品估價（賣出價 8 成）走勢對照圖，每天更新。" />
+    <script>
+      const themeKey = "tw-gold-price-theme";
+      const languageKey = "tw-gold-price-lang";
+      const darkMode = matchMedia("(prefers-color-scheme: dark)");
+
+      function readPreference(key) {
+        try { return localStorage.getItem(key); } catch { return null; }
+      }
+
+      function savePreference(key, value) {
+        try { localStorage.setItem(key, value); } catch { /* Storage is optional. */ }
+      }
+
+      const savedTheme = readPreference(themeKey);
+      let theme = savedTheme === "light" || savedTheme === "dark" ? savedTheme : "auto";
+
+      function applyTheme() {
+        document.documentElement.dataset.theme = theme === "auto" ? (darkMode.matches ? "dark" : "light") : theme;
+      }
+
+      applyTheme();
+    </script>
     <style>
       :root {
-        --paper: #ffffff;
-        --ink: #1f1d1a;      /* warm ink, not blue-black */
-        --muted: #6e685e;
-        --line: #ebe6dc;     /* warm grid hairline */
-        --sell: #c8352b;     /* 銀樓牌價紅 */
-        --buy: #2758a6;      /* 靛藍 */
-        --pawn: #0f8468;     /* teal green: stays distinct from red for red-green colour blindness */
-        --gold: #a8781f;     /* subject accent: title glyph, slider, focus */
-        --gold-wash: rgba(168, 120, 31, 0.10);
+        --paper: #fdfcf9;
+        --ink: #26241f;
+        --muted: #625c53;
+        --line: #ddd8ce;
+        --wash: #eeeae0;
+        --accent: #785420;
+        --sell: #983b31;
+        --buy: #38567b;
+        --pawn: #336755;
+        --sans: system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+        --serif: "Songti TC", "Noto Serif TC", PMingLiU, serif;
         color-scheme: light;
-        font-family: "IBM Plex Sans", "Avenir Next", "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+        font-family: var(--sans);
         color: var(--ink);
         background: var(--paper);
       }
+      :root[data-theme="dark"] {
+        --paper: #191815;
+        --ink: #f1ede4;
+        --muted: #c2b9a9;
+        --line: #433e35;
+        --wash: #302b23;
+        --accent: #e2b978;
+        --sell: #e28b7f;
+        --buy: #8eb7e5;
+        --pawn: #8ec3a8;
+        color-scheme: dark;
+      }
+      :root:lang(en) { --serif: Georgia, "Times New Roman", serif; }
       * { box-sizing: border-box; }
-      body { margin: 0; background: var(--paper); }
+      body { margin: 0; }
       button { font: inherit; color: inherit; }
-      :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-      .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+      :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+      ::selection { background: var(--wash); color: var(--ink); }
 
-      .sheet { max-width: 1120px; margin: 0 auto; padding: 28px 16px 40px; }
-      h1 { margin: 0; font-size: 36px; font-weight: 600; letter-spacing: -0.03em; }
-      .meta { margin: 8px 0 20px; color: var(--muted); font-size: 15px; }
+      .sheet { max-width: 1000px; margin: 0 auto; padding: 16px 24px 32px; }
+      .preferences { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 12px; margin-bottom: 4px; color: var(--muted); font-size: 0.8125rem; }
+      .theme-picker { display: inline-flex; align-items: center; gap: 5px; }
+      .theme-picker select, .preferences button { min-height: 44px; border: 0; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+      .preferences button { min-width: 44px; padding-inline: 5px; text-decoration: underline; text-underline-offset: 0.25em; }
+      .preferences button:hover { color: var(--accent); }
+      .masthead {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem);
+        align-items: start;
+        gap: 28px;
+        border-top: 2px solid var(--ink);
+        padding-top: 22px;
+      }
+      .title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+      h1 { margin: 0; font: 700 3.25rem/1.16 var(--serif); letter-spacing: 0.04em; }
+      :root:lang(en) h1 { letter-spacing: -0.02em; }
+      .version { color: var(--muted); font-size: 0.8125rem; }
+      .meta, .asof { margin: 8px 0 0; color: var(--muted); font-size: 0.875rem; line-height: 1.6; }
+      #asof { color: var(--ink); font-variant-numeric: tabular-nums; }
+      .source { margin: 4px 0 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.6; }
+      .source a { color: inherit; text-underline-offset: 0.2em; }
+      .source a:hover { color: var(--ink); }
 
-      .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
-      .stat { padding: 13px 16px; border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; background: #fcfbf8; }
-      .stat span { display: block; color: var(--muted); font-size: 13px; }
-      .stat b { display: block; margin-top: 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
-      .stat small { color: var(--muted); font-size: 12px; }
+      .quotes { width: 100%; border-collapse: collapse; font-size: 0.875rem; line-height: 1.4; }
+      .quotes th, .quotes td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+      .quotes th { color: var(--muted); text-align: start; font-weight: 400; }
+      .quotes td { padding-inline-start: 12px; text-align: end; font-size: 1.1875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 
+      .chart-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 20px;
+        margin: 30px 0 10px;
+        border-top: 1px solid var(--line);
+        padding-top: 7px;
+      }
+      .chart-toolbar h2 { margin: 0; font: 700 1.25rem/1.35 var(--serif); }
+      .ranges { display: flex; flex: 1 1 26rem; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+      .range-buttons { display: flex; flex-wrap: wrap; gap: 0 4px; }
+      .ranges button { min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 0.8125rem; white-space: nowrap; }
+      .ranges button:hover:not(:disabled), .ranges button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: 0.3em; }
+      .ranges button[aria-pressed="true"] { color: var(--accent); text-decoration-thickness: 2px; }
+      .ranges button:disabled { opacity: 0.55; cursor: not-allowed; }
+      .estimate-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-inline-start: auto; color: var(--muted); font-size: 0.8125rem; cursor: pointer; }
+      .estimate-toggle:hover { color: var(--ink); }
+      .estimate-toggle input { margin: 0; accent-color: var(--ink); cursor: pointer; }
 
-      .ranges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-      .ranges button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); cursor: pointer; font-size: 13px; transition: border-color 0.15s, background-color 0.15s; }
-      .ranges button:hover { border-color: var(--gold); }
-      .ranges button:disabled { opacity: 0.4; cursor: not-allowed; border-color: var(--line); }
-      .switch { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); cursor: pointer; padding: 6px 0; }
-      .switch input { appearance: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: background 0.15s; }
-      .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(31,29,26,.3); transition: transform 0.15s; }
-      .switch input:checked { background: var(--pawn); }
-      .switch input:checked::after { transform: translateX(16px); }
-      @media (prefers-reduced-motion: reduce) { .ranges button, .switch input, .switch input::after { transition: none; } }
-      .ranges button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+      #chart { width: 100%; height: 460px; }
+      .note { max-width: 74ch; margin: 12px 0 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.75; }
+      #chart-error:empty { margin: 0; }
 
-      #chart { width: 100%; height: 480px; }
-      .note { color: var(--muted); font-size: 13px; line-height: 1.6; }
-      footer { margin-top: 24px; color: var(--muted); font-size: 13px; }
-      footer a { color: inherit; }
+      @media (max-width: 720px) {
+        .masthead { grid-template-columns: 1fr; gap: 16px; padding-top: 15px; }
+        h1 { font-size: 2.5rem; }
+      }
 
       @media (max-width: 640px) {
-        h1 { font-size: 28px; }
-        .stats { grid-template-columns: 1fr; }
-        .stat b { font-size: 20px; }
+        .sheet { padding: 8px 16px 24px; }
+        .chart-toolbar { display: block; margin-top: 22px; padding-top: 12px; }
+        .range-buttons { gap: 0; }
+        .ranges button { padding-inline: 3px; }
+        .range-buttons button:first-child { padding-inline-start: 0; }
         #chart { height: 400px; }
       }
     </style>
   </head>
   <body>
     <main class="sheet">
-      <h1><span style="color: var(--gold)">金</span>價圖</h1>
-      <p class="meta">台灣銀樓公會黃金牌價與精品估價對照（新台幣元／錢）· 資料日期 <b id="asof" class="mono">–</b></p>
+      <div class="preferences">
+        <label class="theme-picker">
+          <span data-copy="theme">主題</span>
+          <select id="theme-picker">
+            <option value="auto" data-copy="themeAuto">自動</option>
+            <option value="light" data-copy="themeLight">淺色</option>
+            <option value="dark" data-copy="themeDark">深色</option>
+          </select>
+        </label>
+        <button type="button" id="language-toggle" lang="en" data-copy="languageTarget" data-copy-label="languageLabel" aria-label="Switch to English">EN</button>
+      </div>
+      <header class="masthead">
+        <div>
+          <div class="title-row">
+            <h1 data-copy="title">金價走勢圖</h1>
+            <span class="version" id="version" translate="no"></span>
+          </div>
+          <p class="meta" data-copy="intro">台灣銀樓公會黃金牌價與精品估價（新台幣元／錢）</p>
+          <p class="asof"><span data-copy="asOf">資料日期</span> <span id="asof">–</span></p>
+          <p class="source"><span data-copy="sourceBefore">資料來源：台灣地區銀樓公會公告牌價，由</span> <a href="https://www.goldlegend.com/tw/price/history" data-copy="sourceLink">黃金價格資訊站</a><span data-copy="sourceAfter"> 整理。</span></p>
+        </div>
 
-      <section class="stats" aria-label="最新牌價">
-        <div class="stat" style="--c: var(--sell)"><span>銀樓賣出價</span><b class="mono" id="s-sell">–</b></div>
-        <div class="stat" style="--c: var(--buy)"><span>銀樓買進價</span><b class="mono" id="s-buy">–</b></div>
-        <div class="stat" style="--c: var(--pawn)"><span>精品估價 <small>約賣出價 8 成</small></span><b class="mono" id="s-pawn">–</b></div>
+        <table class="quotes" data-copy-label="latest" aria-label="最新牌價（新台幣元／錢）">
+          <tbody>
+            <tr><th scope="row" data-copy="sell">銀樓賣出價</th><td id="s-sell">–</td></tr>
+            <tr><th scope="row" data-copy="buy">銀樓買進價</th><td id="s-buy">–</td></tr>
+            <tr><th scope="row" data-copy="estimate">精品估價</th><td id="s-pawn">–</td></tr>
+          </tbody>
+        </table>
+      </header>
+
+      <section aria-labelledby="trend-heading">
+        <div class="chart-toolbar">
+          <h2 id="trend-heading" data-copy="trend">歷史走勢</h2>
+          <div class="ranges">
+            <div class="range-buttons" role="group" data-copy-label="range" aria-label="時間範圍">
+              <button data-months="60" data-copy="range60" hidden>5 年</button>
+              <button data-months="36" data-copy="range36" hidden>3 年</button>
+              <button data-months="12" data-copy="range12">1 年</button>
+              <button data-months="6" data-copy="range6">6 個月</button>
+              <button data-months="3" data-copy="range3">3 個月</button>
+              <button data-months="1" data-copy="range1">1 個月</button>
+            </div>
+            <label class="estimate-toggle"><input type="checkbox" id="pawn-toggle" checked /><span data-copy="estimateToggle">顯示精品估價</span></label>
+          </div>
+        </div>
+        <div id="chart" role="img" data-copy-label="chart" aria-label="黃金牌價走勢折線圖"></div>
+        <p id="chart-error" class="note" role="status"></p>
       </section>
 
-      <div class="ranges" role="group" aria-label="時間範圍">
-        <button data-months="60">5 年</button>
-        <button data-months="36">3 年</button>
-        <button data-months="12">1 年</button>
-        <button data-months="6">6 個月</button>
-        <button data-months="3">3 個月</button>
-        <button data-months="1">1 個月</button>
-        <label class="switch"><input type="checkbox" role="switch" id="pawn-toggle" checked />精品估價</label>
-      </div>
-      <div id="chart" role="img" aria-label="黃金牌價走勢折線圖"></div>
-
       <p class="note">
-        精品估價 = 銀樓賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。<br />
-        滑鼠移到圖上或點選日期可對照當天三個價格；拖曳下方時間軸中間可左右平移，拉兩側把手可調整時間範圍長短。
+        <span data-copy="formula">精品估價 = 銀樓賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。</span><br />
+        <span data-copy="chartHelp">滑鼠移到圖上或點選日期可對照當天三個價格；拖曳下方時間軸中間可左右平移，拉兩側把手可調整時間範圍長短。</span>
       </p>
-      <footer>
-        資料來源：台灣地區銀樓公會公告牌價，經 <a href="https://www.goldlegend.com/tw/price/history" rel="noopener">黃金價格資訊站</a> 整理 ·
-        <span class="mono">Version <span id="version" translate="no">–</span></span>
-      </footer>
     </main>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+    <script>
+      fetch("package.json", { cache: "no-cache" }).then(async (response) => {
+        if (!response.ok) return;
+        const { version } = await response.json();
+        document.getElementById("version").textContent = `v${version}`;
+      }).catch(() => {});
+    </script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
     <script>
       const $ = (id) => document.getElementById(id);
       const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-      const money = (n) => n.toLocaleString("zh-TW", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
       const DAY = 86400000;
+      const rangeButtons = document.querySelectorAll(".ranges button");
+      const themePicker = $("theme-picker");
+      const languageToggle = $("language-toggle");
+      const chartError = $("chart-error");
+
+      const messages = {
+        zh: {
+          locale: "zh-Hant-TW",
+          title: "金價走勢圖",
+          description: "台灣銀樓公會黃金牌價（賣出、買進）與精品估價（賣出價 8 成）走勢對照圖，每天更新。",
+          intro: "台灣銀樓公會黃金牌價與精品估價（新台幣元／錢）",
+          asOf: "資料日期",
+          sourceBefore: "資料來源：台灣地區銀樓公會公告牌價，由",
+          sourceLink: "黃金價格資訊站",
+          sourceAfter: " 整理。",
+          latest: "最新牌價（新台幣元／錢）",
+          sell: "銀樓賣出價",
+          buy: "銀樓買進價",
+          estimate: "精品估價",
+          pawn: "精品估價（約賣出價 8 成）",
+          shortSell: "賣出",
+          shortBuy: "買進",
+          shortEstimate: "精品估價",
+          trend: "歷史走勢",
+          range: "時間範圍",
+          range60: "5 年",
+          range36: "3 年",
+          range12: "1 年",
+          range6: "6 個月",
+          range3: "3 個月",
+          range1: "1 個月",
+          unavailable: "資料累積中",
+          estimateToggle: "顯示精品估價",
+          chart: "黃金牌價走勢折線圖",
+          formula: "精品估價 = 銀樓賣出價 × 0.8，四捨五入到百位（例：14,740 × 0.8 = 11,792 → 11,800）。實際金額依各業者成色檢驗與利率而定，僅供參考。",
+          chartHelp: "滑鼠移到圖上或點選日期可對照當天三個價格；拖曳下方時間軸中間可左右平移，拉兩側把手可調整時間範圍長短。",
+          theme: "主題",
+          themeAuto: "自動",
+          themeLight: "淺色",
+          themeDark: "深色",
+          languageTarget: "EN",
+          languageLabel: "Switch to English",
+          loadError: "無法載入金價資料，請重新整理頁面。",
+        },
+        en: {
+          locale: "en-US",
+          title: "Gold Price Trends",
+          description: "Daily gold sell and buy prices from Taiwan’s gold dealers’ associations, with jewelry estimates at 80% of the sell price.",
+          intro: "Taiwan gold dealer prices and jewelry estimates (NT$ per Taiwanese mace)",
+          asOf: "As of",
+          sourceBefore: "Source: Rates published by Taiwan’s gold dealers’ associations, compiled by",
+          sourceLink: "GoldLegend",
+          sourceAfter: ".",
+          latest: "Latest prices (NT$ per Taiwanese mace)",
+          sell: "Dealer sell price",
+          buy: "Dealer buy price",
+          estimate: "Jewelry estimate",
+          pawn: "Jewelry estimate (80% of sell price)",
+          shortSell: "Sell",
+          shortBuy: "Buy",
+          shortEstimate: "Estimate",
+          trend: "Price History",
+          range: "Date range",
+          range60: "5 years",
+          range36: "3 years",
+          range12: "1 year",
+          range6: "6 months",
+          range3: "3 months",
+          range1: "1 month",
+          unavailable: "More price history needed",
+          estimateToggle: "Show jewelry estimate",
+          chart: "Gold price history line chart",
+          formula: "Jewelry estimates are calculated as 80% of the dealer sell price, rounded to the nearest NT$100 (14,740 × 0.8 = 11,792, rounded to 11,800). Actual amounts depend on each dealer’s purity assessment and interest rate.",
+          chartHelp: "Hover over the chart or select a date to compare prices. Drag the middle of the timeline to move it, or drag its handles to change the date range.",
+          theme: "Theme",
+          themeAuto: "Auto",
+          themeLight: "Light",
+          themeDark: "Dark",
+          languageTarget: "中文",
+          languageLabel: "切換成中文",
+          loadError: "Could not load gold prices. Reload the page to try again.",
+        },
+      };
 
       let chart;
       let rows = [];
       let focus = -1;
+      const savedLanguage = readPreference(languageKey);
+      let language = savedLanguage === "zh" || savedLanguage === "en" ? savedLanguage : /^zh/i.test(navigator.language) ? "zh" : "en";
+      let copy;
+      let dateFormat;
+      let priceFormat;
 
-      const fmtDate = (t) => new Date(t).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
+      function applyLanguage() {
+        copy = messages[language];
+        document.documentElement.lang = copy.locale;
+        document.title = copy.title;
+        document.querySelector('meta[name="description"]').content = copy.description;
+        document.querySelectorAll("[data-copy]").forEach((element) => { element.textContent = copy[element.dataset.copy]; });
+        document.querySelectorAll("[data-copy-label]").forEach((element) => { element.setAttribute("aria-label", copy[element.dataset.copyLabel]); });
+        languageToggle.lang = messages[language === "zh" ? "en" : "zh"].locale;
+        rangeButtons.forEach((button) => { if (button.disabled && !button.hidden) button.title = copy.unavailable; });
+        if ($("chart").hidden) chartError.textContent = copy.loadError;
+        dateFormat = new Intl.DateTimeFormat(copy.locale, { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
+        priceFormat = new Intl.NumberFormat(copy.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (rows.length) updateQuotes();
+        if (chart && rows.length) renderChart();
+      }
+
+      const fmtDate = (t) => dateFormat.format(t);
+      const money = (n) => priceFormat.format(n);
+
+      function updateQuotes() {
+        const last = rows.at(-1);
+        $("asof").textContent = fmtDate(last.t);
+        $("s-sell").textContent = money(last.sell);
+        $("s-buy").textContent = money(last.buy);
+        $("s-pawn").textContent = money(last.pawn);
+      }
+
+      function updateTheme() {
+        applyTheme();
+        if (chart && rows.length) renderChart();
+      }
+
+      themePicker.value = theme;
+      themePicker.addEventListener("change", () => {
+        theme = themePicker.value;
+        savePreference(themeKey, theme);
+        updateTheme();
+      });
+      darkMode.addEventListener("change", () => { if (theme === "auto") updateTheme(); });
+      languageToggle.addEventListener("click", () => {
+        language = language === "zh" ? "en" : "zh";
+        savePreference(languageKey, language);
+        applyLanguage();
+      });
+      applyLanguage();
 
       function nearest(t) {
         let best = 0;
@@ -120,33 +353,34 @@
         if (i === focus || !rows[i]) return;
         focus = i;
         const r = rows[i];
-        const flip = chart.convertToPixel({ xAxisIndex: 0 }, r.t) > chart.getWidth() * 0.6;
+        const width = chart.getWidth();
+        const flip = chart.convertToPixel({ xAxisIndex: 0 }, r.t) > Math.min(width * 0.6, width - 144);
         const callout = (name, v, color, dy) => ({
           data: [{ coord: [r.t, v], value: v }],
-          symbol: "circle", symbolSize: 8, silent: true, animation: false,
-          itemStyle: { color, borderColor: "#fff", borderWidth: 2 },
+          symbol: "circle", symbolSize: 7, silent: true, animation: false,
+          itemStyle: { color, borderColor: css("--paper"), borderWidth: 1.5 },
           label: {
             show: true, position: flip ? "left" : "right", offset: [flip ? -8 : 8, dy],
-            formatter: `{dot|●} {name|${name}} {val|${money(v)}}`,
-            backgroundColor: "rgba(255,255,255,0.96)", borderColor: css("--line"), borderWidth: 1, borderRadius: 6, padding: [5, 9],
-            shadowColor: "rgba(31,29,26,.08)", shadowBlur: 10, shadowOffsetY: 2,
-            rich: {
-              dot: { color, fontSize: 10, padding: [0, 2, 0, 0] },
-              name: { color: css("--muted"), fontSize: 12 },
-              val: { color: css("--ink"), fontSize: 12, fontWeight: 600, fontFamily: "IBM Plex Mono, ui-monospace, monospace" },
-            },
+            formatter: `${name} ${money(v)}`,
+            color, fontSize: 12, backgroundColor: css("--paper"), padding: [2, 4],
           },
         });
         chart.setOption({
           series: [
-            { markPoint: callout("賣出", r.sell, css("--sell"), -12),
+            { id: "sell", markPoint: callout(copy.shortSell, r.sell, css("--sell"), -12),
               markLine: { symbol: "none", silent: true, animation: false, lineStyle: { color: css("--muted"), width: 1, opacity: 0.55, type: [3, 3] },
-                label: { formatter: fmtDate(r.t), color: css("--muted"), fontSize: 11, fontFamily: "IBM Plex Mono, ui-monospace, monospace", backgroundColor: css("--paper"), padding: [2, 5] },
+                label: { formatter: fmtDate(r.t), color: css("--muted"), fontSize: 11, backgroundColor: css("--paper"), padding: [2, 4] },
                 data: [{ xAxis: r.t }] } },
-            { markPoint: callout("買進", r.buy, css("--buy"), 12) },
-            { markPoint: callout("精品估價", r.pawn, css("--pawn"), 0) },
+            { id: "buy", markPoint: callout(copy.shortBuy, r.buy, css("--buy"), 12) },
+            { id: "pawn", markPoint: callout(copy.shortEstimate, r.pawn, css("--pawn"), 0) },
           ],
         });
+      }
+
+      function refreshFocus() {
+        const index = focus;
+        focus = -1;
+        setFocus(index);
       }
 
       // highlight the button whose length matches the slider window; none when dragged to a custom length
@@ -154,7 +388,7 @@
         const total = (rows.at(-1).t - rows[0].t) / DAY;
         const dz = chart.getOption().dataZoom[1];
         const days = ((dz.end - dz.start) / 100) * total;
-        document.querySelectorAll(".ranges button").forEach((b) => {
+        rangeButtons.forEach((b) => {
           const want = Math.min(+b.dataset.months * 30.44, total);
           b.setAttribute("aria-pressed", String(!b.disabled && Math.abs(days - want) < 3));
         });
@@ -168,80 +402,86 @@
         syncButtons();
       }
 
-      async function main() {
-        chart = echarts.init($("chart"), null, { renderer: "svg" }); // crisp hairlines and typography on HiDPI
-        const data = await (await fetch(`data/prices.json?t=${Date.now()}`)).json();
-        rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell) }));
-        const last = rows.at(-1);
-        $("asof").textContent = data.prices.at(-1).date.replaceAll("-", "/");
-        $("s-sell").textContent = money(last.sell);
-        $("s-buy").textContent = money(last.buy);
-        $("s-pawn").textContent = money(last.pawn);
-
-        const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const line = (name, key, color, opts = {}) => ({
-          name, type: "line", showSymbol: false, smooth: false,
-          lineStyle: { width: opts.width ?? 2, color, type: opts.dash ? [5, 4] : "solid" },
-          itemStyle: { color }, areaStyle: opts.area,
+      function renderChart() {
+        // Stable series names preserve legend selections when the labels change language.
+        const line = (key, color, width, type = "solid") => ({
+          id: key, name: key, type: "line", showSymbol: false, smooth: false,
+          lineStyle: { width, color, type }, itemStyle: { color },
           data: rows.map((r) => [r.t, r[key]]),
         });
         chart.setOption({
-          animation: !reduceMotion,
-          animationDuration: 260,
-          animationDurationUpdate: 180,
-          grid: { left: 64, right: 24, top: 48, bottom: 76 },
-          legend: { top: 0, left: 0, itemWidth: 16, itemHeight: 8, itemGap: 18, textStyle: { color: css("--ink"), fontSize: 13 } },
+          animation: false,
+          textStyle: { fontFamily: css("--sans") },
+          grid: { left: 58, right: 16, top: 52, bottom: 68 },
+          legend: { top: 0, left: 0, padding: 0, icon: "rect", itemWidth: 14, itemHeight: 2, itemGap: 12,
+            formatter: (name) => copy[name], inactiveColor: css("--muted"), textStyle: { color: css("--muted"), fontSize: 12 } },
           tooltip: { trigger: "axis", showContent: false, axisPointer: { type: "line", lineStyle: { color: "transparent" } } },
           xAxis: { type: "time", axisLine: { lineStyle: { color: css("--line") } }, axisTick: { show: false },
-            axisLabel: { color: css("--muted"), fontSize: 12, hideOverlap: true }, splitLine: { show: false } },
+            axisLabel: { color: css("--muted"), fontSize: 12, hideOverlap: true,
+              formatter: { month: language === "zh" ? "{M}月" : "{MMM}" } }, splitLine: { show: false } },
           yAxis: { type: "value", scale: true, axisLine: { show: false }, axisTick: { show: false },
-            axisLabel: { color: css("--muted"), fontSize: 12, fontFamily: "IBM Plex Mono, ui-monospace, monospace", formatter: (v) => v.toLocaleString("zh-TW") },
-            splitLine: { lineStyle: { color: css("--line"), type: [3, 4] } } },
+            axisLabel: { color: css("--muted"), fontSize: 11, formatter: (v) => v.toLocaleString(copy.locale) },
+            splitLine: { lineStyle: { color: css("--line") } } },
           dataZoom: [
             // window size changes only via the slider handles; dragging the middle or the chart pans at a fixed width
             { type: "inside", filterMode: "none", zoomOnMouseWheel: false, moveOnMouseWheel: false },
-            { type: "slider", filterMode: "none", brushSelect: false, bottom: 14, height: 24, labelFormatter: (v) => fmtDate(v),
-              borderColor: css("--line"), fillerColor: css("--gold-wash"),
-              textStyle: { color: css("--muted"), fontSize: 11, fontFamily: "IBM Plex Mono, ui-monospace, monospace" },
-              handleIcon: "path://M-3,-8 L3,-8 A2,2 0 0,1 5,-6 L5,6 A2,2 0 0,1 3,8 L-3,8 A2,2 0 0,1 -5,6 L-5,-6 A2,2 0 0,1 -3,-8 Z",
+            { type: "slider", filterMode: "none", brushSelect: false, bottom: 12, height: 24, labelFormatter: (v) => fmtDate(v),
+              borderColor: css("--line"), fillerColor: css("--wash"),
+              textStyle: { color: css("--muted"), fontSize: 11 },
+              handleIcon: "path://M-4,-8 L4,-8 L4,8 L-4,8 Z",
               handleSize: "85%",
-              handleStyle: { color: "#fff", borderColor: css("--gold"), borderWidth: 1.5, shadowBlur: 4, shadowColor: "rgba(31,29,26,.12)" },
-              moveHandleSize: 4, moveHandleStyle: { color: css("--gold"), opacity: 0.45 },
-              emphasis: { handleStyle: { borderColor: css("--gold") }, moveHandleStyle: { color: css("--gold"), opacity: 0.8 } },
+              handleStyle: { color: css("--paper"), borderColor: css("--muted"), borderWidth: 1 },
+              moveHandleSize: 4, moveHandleStyle: { color: css("--muted"), opacity: 0.55 },
+              emphasis: { handleStyle: { borderColor: css("--ink") }, moveHandleStyle: { color: css("--ink"), opacity: 0.8 } },
               dataBackground: { lineStyle: { color: css("--muted"), opacity: 0.35 }, areaStyle: { color: css("--line"), opacity: 0.5 } },
-              selectedDataBackground: { lineStyle: { color: css("--gold") }, areaStyle: { color: css("--gold-wash") } } },
+              selectedDataBackground: { lineStyle: { color: css("--muted") }, areaStyle: { color: css("--line") } } },
           ],
           series: [
-            line("銀樓賣出價", "sell", css("--sell"), {
-              width: 2.25,
-              area: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(200, 53, 43, 0.09)" }, { offset: 1, color: "rgba(200, 53, 43, 0)" }]) },
-            }),
-            line("銀樓買進價", "buy", css("--buy"), { width: 1.75 }),
-            line("精品估價（約賣出價 8 成）", "pawn", css("--pawn"), { width: 1.6, dash: true }),
+            line("sell", css("--sell"), 2.25),
+            line("buy", css("--buy"), 1.75),
+            line("pawn", css("--pawn"), 1.75, [5, 4]),
           ],
         });
-
-        chart.on("updateAxisPointer", (e) => { const a = e.axesInfo?.[0]; if (a) setFocus(nearest(a.value)); });
-        chart.on("datazoom", () => { const i = focus; focus = -1; setFocus(i); syncButtons(); });
-        // green line on/off; the legend entry stays in sync when clicked directly
-        const PAWN = "精品估價（約賣出價 8 成）";
-        $("pawn-toggle").addEventListener("change", (e) => chart.dispatchAction({ type: e.target.checked ? "legendSelect" : "legendUnSelect", name: PAWN }));
-        chart.on("legendselectchanged", (e) => { $("pawn-toggle").checked = e.selected[PAWN]; });
-        const spanDays = (last.t - rows[0].t) / DAY;
-        document.querySelectorAll(".ranges button").forEach((b) => {
-          // a range more than a month longer than the data shows nothing new; enabled again once history grows
-          if (+b.dataset.months * 30.44 - 31 > spanDays) Object.assign(b, { disabled: true, title: "資料累積中" });
-          b.addEventListener("click", () => setRange(+b.dataset.months));
-        });
-        addEventListener("resize", () => chart.resize());
-        setRange(6);
-
-        const pkg = await fetch(`package.json?t=${Date.now()}`).catch(() => null);
-        if (pkg?.ok) $("version").textContent = (await pkg.json()).version;
+        refreshFocus();
       }
 
-      main().catch((e) => {
-        $("chart").innerHTML = `<p class="note">資料載入失敗：${e.message}</p>`;
+      async function main() {
+        const data = await (await fetch(`data/prices.json?t=${Date.now()}`)).json();
+        rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell) }));
+        updateQuotes();
+
+        chart = echarts.init($("chart"), null, { renderer: "svg", locale: "EN" });
+        renderChart();
+
+        chart.on("updateAxisPointer", (e) => { const a = e.axesInfo?.[0]; if (a) setFocus(nearest(a.value)); });
+        chart.on("datazoom", () => { refreshFocus(); syncButtons(); });
+        // Keep the checkbox and the chart legend in sync.
+        const estimateToggle = $("pawn-toggle");
+        estimateToggle.addEventListener("change", () => chart.dispatchAction({ type: estimateToggle.checked ? "legendSelect" : "legendUnSelect", name: "pawn" }));
+        chart.on("legendselectchanged", (e) => { estimateToggle.checked = e.selected.pawn; });
+        const spanDays = (rows.at(-1).t - rows[0].t) / DAY;
+        rangeButtons.forEach((b) => {
+          const months = +b.dataset.months;
+          // a range more than a month longer than the data shows nothing new; enabled again once history grows
+          b.disabled = months * 30.44 - 31 > spanDays;
+          if (months >= 36) b.hidden = b.disabled;
+          else if (b.disabled) b.title = copy.unavailable;
+          b.addEventListener("click", () => setRange(months));
+        });
+        setRange(6);
+        addEventListener("resize", () => { chart.resize(); refreshFocus(); });
+      }
+
+      addEventListener("DOMContentLoaded", () => {
+        main().catch((error) => {
+          chart?.dispose();
+          chart = undefined;
+          $("chart").hidden = true;
+          chartError.textContent = copy.loadError;
+          rangeButtons.forEach((button) => { button.disabled = true; });
+          $("pawn-toggle").disabled = true;
+          console.error(error);
+        });
       });
     </script>
   </body>
