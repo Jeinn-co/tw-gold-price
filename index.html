@@ -31,23 +31,23 @@
       h1 { margin: 0; font-size: 36px; font-weight: 600; letter-spacing: -0.03em; }
       .meta { margin: 8px 0 20px; color: var(--muted); font-size: 15px; }
 
-      .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-      .stat { padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--c); border-radius: 8px; }
-      .stat span { display: block; color: var(--muted); font-size: 14px; }
-      .stat b { display: block; margin-top: 4px; font-size: 24px; font-weight: 600; }
-      .stat small { color: var(--muted); font-size: 13px; }
+      .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+      .stat { padding: 13px 16px; border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; background: #fcfbf8; }
+      .stat span { display: block; color: var(--muted); font-size: 13px; }
+      .stat b { display: block; margin-top: 4px; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+      .stat small { color: var(--muted); font-size: 12px; }
 
 
       .ranges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-      .ranges button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); cursor: pointer; font-size: 14px; }
+      .ranges button { padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); cursor: pointer; font-size: 13px; transition: border-color 0.15s, background-color 0.15s; }
       .ranges button:hover { border-color: var(--gold); }
       .ranges button:disabled { opacity: 0.4; cursor: not-allowed; border-color: var(--line); }
-      .switch { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; color: var(--muted); cursor: pointer; }
+      .switch { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; color: var(--muted); cursor: pointer; padding: 6px 0; }
       .switch input { appearance: none; position: relative; width: 36px; height: 20px; margin: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: background 0.15s; }
       .switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(31,29,26,.3); transition: transform 0.15s; }
       .switch input:checked { background: var(--pawn); }
       .switch input:checked::after { transform: translateX(16px); }
-      @media (prefers-reduced-motion: reduce) { .switch input, .switch input::after { transition: none; } }
+      @media (prefers-reduced-motion: reduce) { .ranges button, .switch input, .switch input::after { transition: none; } }
       .ranges button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
 
       #chart { width: 100%; height: 480px; }
@@ -123,21 +123,27 @@
         const flip = chart.convertToPixel({ xAxisIndex: 0 }, r.t) > chart.getWidth() * 0.6;
         const callout = (name, v, color, dy) => ({
           data: [{ coord: [r.t, v], value: v }],
-          symbol: "circle", symbolSize: 10, silent: true,
+          symbol: "circle", symbolSize: 8, silent: true, animation: false,
           itemStyle: { color, borderColor: "#fff", borderWidth: 2 },
           label: {
-            show: true, position: flip ? "left" : "right", offset: [flip ? -6 : 6, dy],
-            formatter: `${name}：${money(v)}`, color: css("--ink"), fontSize: 13,
-            backgroundColor: "#fff", borderColor: color, borderWidth: 1, borderRadius: 8, padding: [5, 9],
-            shadowColor: "rgba(31,29,26,.12)", shadowBlur: 6,
+            show: true, position: flip ? "left" : "right", offset: [flip ? -8 : 8, dy],
+            formatter: `{dot|●} {name|${name}} {val|${money(v)}}`,
+            backgroundColor: "rgba(255,255,255,0.96)", borderColor: css("--line"), borderWidth: 1, borderRadius: 6, padding: [5, 9],
+            shadowColor: "rgba(31,29,26,.08)", shadowBlur: 10, shadowOffsetY: 2,
+            rich: {
+              dot: { color, fontSize: 10, padding: [0, 2, 0, 0] },
+              name: { color: css("--muted"), fontSize: 12 },
+              val: { color: css("--ink"), fontSize: 12, fontWeight: 600, fontFamily: "IBM Plex Mono, ui-monospace, monospace" },
+            },
           },
         });
         chart.setOption({
           series: [
-            { markPoint: callout("賣出", r.sell, css("--sell"), -10),
-              markLine: { symbol: "none", silent: true, animation: false, lineStyle: { color: css("--muted"), type: "dashed" },
-                label: { formatter: fmtDate(r.t), color: css("--muted") }, data: [{ xAxis: r.t }] } },
-            { markPoint: callout("買進", r.buy, css("--buy"), 10) },
+            { markPoint: callout("賣出", r.sell, css("--sell"), -12),
+              markLine: { symbol: "none", silent: true, animation: false, lineStyle: { color: css("--muted"), width: 1, opacity: 0.55, type: [3, 3] },
+                label: { formatter: fmtDate(r.t), color: css("--muted"), fontSize: 11, fontFamily: "IBM Plex Mono, ui-monospace, monospace", backgroundColor: css("--paper"), padding: [2, 5] },
+                data: [{ xAxis: r.t }] } },
+            { markPoint: callout("買進", r.buy, css("--buy"), 12) },
             { markPoint: callout("精品估價", r.pawn, css("--pawn"), 0) },
           ],
         });
@@ -163,7 +169,7 @@
       }
 
       async function main() {
-        chart = echarts.init($("chart")); // inside main so a failed CDN load shows the error message below
+        chart = echarts.init($("chart"), null, { renderer: "svg" }); // crisp hairlines and typography on HiDPI
         const data = await (await fetch(`data/prices.json?t=${Date.now()}`)).json();
         rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell) }));
         const last = rows.at(-1);
@@ -172,33 +178,46 @@
         $("s-buy").textContent = money(last.buy);
         $("s-pawn").textContent = money(last.pawn);
 
-        const line = (name, key, color) => ({
-          name, type: "line", showSymbol: false, smooth: false, lineStyle: { width: 2, color }, itemStyle: { color },
+        const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const line = (name, key, color, opts = {}) => ({
+          name, type: "line", showSymbol: false, smooth: false,
+          lineStyle: { width: opts.width ?? 2, color, type: opts.dash ? [5, 4] : "solid" },
+          itemStyle: { color }, areaStyle: opts.area,
           data: rows.map((r) => [r.t, r[key]]),
         });
         chart.setOption({
-          animation: false,
-          grid: { left: 64, right: 24, top: 48, bottom: 80 },
-          legend: { top: 0, left: 0, textStyle: { color: css("--ink") } },
+          animation: !reduceMotion,
+          animationDuration: 260,
+          animationDurationUpdate: 180,
+          grid: { left: 64, right: 24, top: 48, bottom: 76 },
+          legend: { top: 0, left: 0, itemWidth: 16, itemHeight: 8, itemGap: 18, textStyle: { color: css("--ink"), fontSize: 13 } },
           tooltip: { trigger: "axis", showContent: false, axisPointer: { type: "line", lineStyle: { color: "transparent" } } },
-          xAxis: { type: "time", axisLine: { lineStyle: { color: css("--line") } }, axisLabel: { color: css("--muted"), hideOverlap: true },
-            splitLine: { show: true, lineStyle: { color: css("--line") } } },
-          yAxis: { type: "value", scale: true, axisLabel: { color: css("--muted"), formatter: (v) => v.toLocaleString("zh-TW") },
-            splitLine: { lineStyle: { color: css("--line") } } },
+          xAxis: { type: "time", axisLine: { lineStyle: { color: css("--line") } }, axisTick: { show: false },
+            axisLabel: { color: css("--muted"), fontSize: 12, hideOverlap: true }, splitLine: { show: false } },
+          yAxis: { type: "value", scale: true, axisLine: { show: false }, axisTick: { show: false },
+            axisLabel: { color: css("--muted"), fontSize: 12, fontFamily: "IBM Plex Mono, ui-monospace, monospace", formatter: (v) => v.toLocaleString("zh-TW") },
+            splitLine: { lineStyle: { color: css("--line"), type: [3, 4] } } },
           dataZoom: [
             // window size changes only via the slider handles; dragging the middle or the chart pans at a fixed width
             { type: "inside", filterMode: "none", zoomOnMouseWheel: false, moveOnMouseWheel: false },
-            { type: "slider", filterMode: "none", brushSelect: false, bottom: 16, height: 28, labelFormatter: (v) => fmtDate(v),
-              borderColor: css("--line"), fillerColor: css("--gold-wash"), textStyle: { color: css("--muted") },
-              handleStyle: { color: css("--gold"), borderColor: css("--gold") }, moveHandleStyle: { color: css("--gold"), opacity: 0.5 },
+            { type: "slider", filterMode: "none", brushSelect: false, bottom: 14, height: 24, labelFormatter: (v) => fmtDate(v),
+              borderColor: css("--line"), fillerColor: css("--gold-wash"),
+              textStyle: { color: css("--muted"), fontSize: 11, fontFamily: "IBM Plex Mono, ui-monospace, monospace" },
+              handleIcon: "path://M-3,-8 L3,-8 A2,2 0 0,1 5,-6 L5,6 A2,2 0 0,1 3,8 L-3,8 A2,2 0 0,1 -5,6 L-5,-6 A2,2 0 0,1 -3,-8 Z",
+              handleSize: "85%",
+              handleStyle: { color: "#fff", borderColor: css("--gold"), borderWidth: 1.5, shadowBlur: 4, shadowColor: "rgba(31,29,26,.12)" },
+              moveHandleSize: 4, moveHandleStyle: { color: css("--gold"), opacity: 0.45 },
               emphasis: { handleStyle: { borderColor: css("--gold") }, moveHandleStyle: { color: css("--gold"), opacity: 0.8 } },
-              dataBackground: { lineStyle: { color: css("--muted"), opacity: 0.4 }, areaStyle: { color: css("--line") } },
+              dataBackground: { lineStyle: { color: css("--muted"), opacity: 0.35 }, areaStyle: { color: css("--line"), opacity: 0.5 } },
               selectedDataBackground: { lineStyle: { color: css("--gold") }, areaStyle: { color: css("--gold-wash") } } },
           ],
           series: [
-            line("銀樓賣出價", "sell", css("--sell")),
-            line("銀樓買進價", "buy", css("--buy")),
-            line("精品估價（約賣出價 8 成）", "pawn", css("--pawn")),
+            line("銀樓賣出價", "sell", css("--sell"), {
+              width: 2.25,
+              area: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: "rgba(200, 53, 43, 0.09)" }, { offset: 1, color: "rgba(200, 53, 43, 0)" }]) },
+            }),
+            line("銀樓買進價", "buy", css("--buy"), { width: 1.75 }),
+            line("精品估價（約賣出價 8 成）", "pawn", css("--pawn"), { width: 1.6, dash: true }),
           ],
         });
 
