@@ -10,7 +10,7 @@ on:
     paths: [index.html, package.json]
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -28,41 +28,44 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Keep the live data as a baseline
+        run: |
+          mkdir -p data
+          if curl -fsSL "https://jeinn-co.github.io/tw-gold-price/data/prices.json" -o data/prices.json.tmp; then
+            mv data/prices.json.tmp data/prices.json
+          else
+            rm -f data/prices.json.tmp
+          fi
+
       # a failed run exits non-zero before writing anything, so the last published data stays live
       - name: Fetch prices
-        if: github.event_name != 'push'
-        run: python scripts/fetch.py
-
-      - name: Commit the new snapshot
-        id: commit
+        id: fetch
         if: github.event_name != 'push'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add data
-          if git diff --cached --quiet; then
+          before=$([ -f data/prices.json ] && sha256sum data/prices.json | awk '{print $1}' || true)
+          python scripts/fetch.py
+          after=$(sha256sum data/prices.json | awk '{print $1}')
+          if [ "$before" = "$after" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No new prices or rates; the live site is already current, so nothing is deployed." >> "$GITHUB_STEP_SUMMARY"
           else
-            git commit -m "data: update $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
       # scheduled runs deploy only when the data changed; a code push or a manual run always deploys
       - name: Assemble the site
-        if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
+        if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
         run: |
           mkdir -p _site
           cp index.html package.json _site/
           cp -r data _site/
-      - if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
+      - if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
         uses: actions/configure-pages@v5
-      - if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
+      - if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - if: github.event_name != 'schedule' || steps.commit.outputs.changed == 'true'
+      - if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
         uses: actions/deploy-pages@v4
         id: deployment
     environment:
