@@ -302,6 +302,11 @@ languageToggle.addEventListener("click", () => {
   language = language === "zh" ? "en" : "zh";
   savePreference(languageKey, language);
   applyLanguage();
+fetch("package.json", { cache: "no-cache" }).then(async (response) => {
+  if (!response.ok) return;
+  const { version } = await response.json();
+  $("version").textContent = `v${version}`;
+}).catch(() => {});
 });
 
 function zoomUI() {
@@ -595,6 +600,7 @@ function setCurrency(next) {
 async function main() {
   snapshot = loadSnapshot(await (await fetch(`data/prices.json?t=${Date.now()}`)).json());
   if (!fxRows().length) ccy = snapshot.currencies[0] ?? ccy;
+  $("converter").addEventListener("submit", (e) => e.preventDefault());
   $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); convert("twd"); });
   $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); convert("fx"); });
   updateQuotes();
@@ -645,6 +651,11 @@ async function main() {
 }
 
 applyLanguage();
+fetch("package.json", { cache: "no-cache" }).then(async (response) => {
+  if (!response.ok) return;
+  const { version } = await response.json();
+  $("version").textContent = `v${version}`;
+}).catch(() => {});
 // a page left open overnight must not keep calling yesterday's price "today"
 document.addEventListener("visibilitychange", () => { if (!document.hidden && snapshot) updateQuotes(); });
 

@@ -33,6 +33,7 @@ TAIFEX_URL = "https://openapi.taifex.com.tw/v1/DailyForeignExchangeRates"
 # plausible NT$ per one unit; anything outside means the feed changed, so we refuse it
 # the page defines the same currencies in js/snapshot.js CURRENCIES; tests/web.test.mjs checks they match
 FX_RANGE = {"USD": (20, 50), "CNY": (3, 7)}
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 
 def parse_series(html: str, name: str) -> dict[str, int]:
@@ -61,7 +62,9 @@ def parse(html: str) -> list[dict]:
 
 
 def iso(day: str) -> str:
-    return f"{day[:4]}-{day[4:6]}-{day[6:]}"
+    if not isinstance(day, str) or not re.fullmatch(r"\d{8}", day):
+        raise ValueError(f"invalid date format: {day!r}")
+    return datetime.strptime(day, "%Y%m%d").strftime("%Y-%m-%d")
 
 
 def checked(ccy: str, rows: list[dict], min_days: int) -> list[dict]:
@@ -85,9 +88,16 @@ def parse_taifex(records: list[dict]) -> dict[str, list[dict]]:
 
 
 def get(url: str) -> bytes:
+    if not url.startswith("https://"):
+        raise ValueError(f"only https URLs are allowed: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (tw-gold-price)"})
     with urllib.request.urlopen(req, timeout=30) as res:
-        return res.read()
+        if not res.geturl().startswith("https://"):
+            raise ValueError(f"unexpected non-HTTPS redirect: {res.geturl()}")
+        data = res.read(MAX_RESPONSE_BYTES + 1)
+        if len(data) > MAX_RESPONSE_BYTES:
+            raise ValueError(f"response from {url} exceeds {MAX_RESPONSE_BYTES} bytes")
+        return data
 
 
 def merge(old: list[dict], new: list[dict], *, now: datetime | None = None) -> list[dict]:
