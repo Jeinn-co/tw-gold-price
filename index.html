@@ -494,6 +494,7 @@
       const chartFontSize = Number.parseFloat(css("font-size"));
       const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
       const DAY = 86400000;
+      const DAYS_PER_MONTH = 30.44;
       const rangeButtons = document.querySelectorAll(".range-buttons button");
       const seriesButtons = document.querySelectorAll(".series-buttons button");
       const themePicker = $("theme-picker");
@@ -677,10 +678,7 @@
         shortDateFormat = new Intl.DateTimeFormat(copy.locale, { timeZone: "Asia/Taipei", month: "2-digit", day: "2-digit" });
         priceFormat = new Intl.NumberFormat(copy.locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
         if (rows.length) updateQuotes();
-        if (chart && rows.length) {
-          syncRange();
-          renderChart();
-        }
+        if (chart && rows.length) renderChart();
       }
 
       const fmtDate = (t) => dateFormat.format(t);
@@ -847,118 +845,193 @@
       }
 
       let view = "gold";
-      let mirroring = false;
       const active = () => (view === "fx" ? fxChart : chart);
       const activeRows = () => (view === "fx" ? fxRows : rows);
+      const activeHistory = () => (view === "fx" ? ccy : "gold");
 
-      // period, high, low and change inside the visible window, plus high/low marks on the primary line
-      function updatePeriodSummary(targetChart, data, getVal, fmtVal, fmtDelta, summaryId, periodLabel, showMarks = true) {
-        if (!targetChart || !data.length) return;
-        const dz = targetChart.getOption().dataZoom[1];
-        if (!Number.isFinite(dz.startValue)) return;
-        const inView = data.filter((r) => r.t >= dz.startValue && r.t <= dz.endValue);
-        if (inView.length < 2) { $(summaryId).textContent = ""; return; }
-        const hi = inView.reduce((a, r) => (getVal(r) > getVal(a) ? r : a));
-        const lo = inView.reduce((a, r) => (getVal(r) < getVal(a) ? r : a));
-        const first = inView[0], last = inView.at(-1);
-        const change = getVal(last) - getVal(first);
-        const pct = (change / getVal(first)) * 100;
+      function chartWindow(target) {
+        const zoom = target?.getOption()?.dataZoom?.[1];
+        if (!Number.isFinite(zoom?.startValue) || !Number.isFinite(zoom?.endValue)) return null;
+        return { start: zoom.startValue, end: zoom.endValue };
+      }
+
+      function createDateWindows(drawFrame, drawSelection) {
+        const selections = new Map();
+        let animationFrame;
+        const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+        function recent(data, months) {
+          const end = data.at(-1).t;
+          return { start: Math.max(data[0].t, end - months * DAYS_PER_MONTH * DAY), end };
+        }
+
+        function rangeFor(history, data) {
+          return selections.get(history) ?? recent(data, 6);
+        }
+
+        function stopTransition() {
+          if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+          animationFrame = undefined;
+        }
+
+        function select(history, range, from) {
+          stopTransition();
+          selections.set(history, range);
+          if (!from || (from.start === range.start && from.end === range.end)
+              || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            drawSelection();
+            return;
+          }
+          const startedAt = performance.now();
+          function frame(now) {
+            const progress = clamp((now - startedAt) / 450, 0, 1);
+            if (progress === 1) {
+              animationFrame = undefined;
+              drawSelection();
+              return;
+            }
+            const ease = progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
+            drawFrame({ start: from.start + (range.start - from.start) * ease,
+              end: from.end + (range.end - from.end) * ease });
+            animationFrame = requestAnimationFrame(frame);
+          }
+          animationFrame = requestAnimationFrame(frame);
+        }
+
+        function selectPreset(history, data, months, from) {
+          select(history, recent(data, months), from);
+        }
+
+        function zoom(history, data, visible, factor, pivot) {
+          const first = data[0].t, last = data.at(-1).t;
+          const span = visible.end - visible.start;
+          const total = last - first;
+          const nextSpan = clamp(span * factor, Math.min(7 * DAY, total), total);
+          const start = clamp(visible.start + (span - nextSpan) * pivot, first, last - nextSpan);
+          if (nextSpan !== span || start !== visible.start) select(history, { start, end: start + nextSpan });
+        }
+
+        function pan(history, data, visible, fraction) {
+          const span = visible.end - visible.start;
+          const start = clamp(visible.start + fraction * span, data[0].t, data.at(-1).t - span);
+          if (start !== visible.start) select(history, { start, end: start + span });
+        }
+
+        return { rangeFor, select, selectPreset, stopTransition, zoom, pan };
+      }
+
+      const dateWindows = createDateWindows(drawDateWindowFrame, drawDateWindow);
+
+      function dispatchChartWindow(target, { start, end }) {
+        target.dispatchAction({ type: "dataZoom", startValue: start, endValue: end }, { silent: true });
+      }
+
+      function drawDateWindowFrame(range) {
+        dispatchChartWindow(active(), range);
+        if (view === "gold") refreshFocus();
+      }
+
+      function drawDateWindow() {
+        const target = active();
+        const data = activeRows();
+        if (!target || !data.length) return;
+        const range = dateWindows.rangeFor(activeHistory(), data);
+        const visible = chartWindow(target);
+        if (!visible || visible.start !== range.start || visible.end !== range.end) dispatchChartWindow(target, range);
+        updateRangeButtons(data, range);
+        if (view === "gold") {
+          refreshFocus();
+          updateSummary();
+        } else {
+          updateFxSummary();
+        }
+      }
+
+      function acceptChartWindow(target) {
+        if (target !== active()) return;
+        const visible = chartWindow(target);
+        if (visible) dateWindows.select(activeHistory(), visible);
+      }
+
+      function summarizePeriod(data, { start, end }, getValue) {
+        let first, last, high, low;
+        for (const row of data) {
+          if (!(row.t >= start && row.t <= end)) continue;
+          const point = { t: row.t, value: getValue(row) };
+          if (!first) first = point;
+          last = point;
+          if (!high || point.value > high.value) high = point;
+          if (!low || point.value < low.value) low = point;
+        }
+        if (!first || first === last) return null;
+        const change = last.value - first.value;
+        return { first, last, high, low, change, percentChange: change / first.value * 100,
+          days: Math.round((last.t - first.t) / DAY) + 1 };
+      }
+
+      function renderPeriodSummary(element, summary, formatValue, periodLabel) {
+        if (!summary) {
+          element.textContent = "";
+          return;
+        }
+        const { first, last, high, low, change, percentChange, days } = summary;
         const pressed = [...rangeButtons].find((b) => b.getAttribute("aria-pressed") === "true" && !b.closest("[hidden]"));
-        const span = pressed ? pressed.textContent : copy.rangeDays.replace("{n}", Math.round((last.t - first.t) / DAY) + 1);
+        const span = pressed ? pressed.textContent : copy.rangeDays.replace("{n}", days);
         const currentYear = yearOf(Date.now());
         const fmtRangeDate = yearOf(first.t) === currentYear && yearOf(last.t) === currentYear ? fmtShortDate : fmtDate;
         const sign = change > 0 ? "+" : change < 0 ? "−" : "";
         const changeClass = change > 0 ? "up" : change < 0 ? "down" : "";
-        $(summaryId).innerHTML =
+        element.innerHTML =
           `<div class="range-period"><dt>${periodLabel}</dt><dd>${fmtRangeDate(first.t)} – ${fmtRangeDate(last.t)} <span>${span}</span></dd></div>` +
-          `<div><dt>${copy.rangeHigh}</dt><dd>${fmtVal(getVal(hi))} <span>${fmtRangeDate(hi.t)}</span></dd></div>` +
-          `<div><dt>${copy.rangeLow}</dt><dd>${fmtVal(getVal(lo))} <span>${fmtRangeDate(lo.t)}</span></dd></div>` +
-          `<div><dt>${copy.rangeChange}</dt><dd class="${changeClass}">${sign}${fmtDelta(Math.abs(change))} <span>${sign}${Math.abs(pct).toFixed(1)}%</span></dd></div>`;
-        const mark = (r, text, position) => ({
-          value: [r.t, getVal(r)],
-          label: { show: true, position, formatter: `${text} ${fmtVal(getVal(r))}`, color: css("--muted"), fontSize: chartFontSize,
+          `<div><dt>${copy.rangeHigh}</dt><dd>${formatValue(high.value)} <span>${fmtRangeDate(high.t)}</span></dd></div>` +
+          `<div><dt>${copy.rangeLow}</dt><dd>${formatValue(low.value)} <span>${fmtRangeDate(low.t)}</span></dd></div>` +
+          `<div><dt>${copy.rangeChange}</dt><dd class="${changeClass}">${sign}${formatValue(Math.abs(change))} <span>${sign}${Math.abs(percentChange).toFixed(1)}%</span></dd></div>`;
+      }
+
+      function updatePeriodSummary(targetChart, data, getValue, formatValue, summaryId, periodLabel, showMarks = true) {
+        const visible = chartWindow(targetChart);
+        if (!visible) return;
+        const summary = summarizePeriod(data, visible, getValue);
+        renderPeriodSummary($(summaryId), summary, formatValue, periodLabel);
+        const mark = (point, text, position) => ({
+          value: [point.t, point.value],
+          label: { show: true, position, formatter: `${text} ${formatValue(point.value)}`, color: css("--muted"), fontSize: chartFontSize,
             backgroundColor: css("--paper"), padding: [1, 3] },
         });
         targetChart.setOption({ series: [{ id: "extremes", type: "scatter", silent: true, z: 5, symbol: "circle", symbolSize: 6,
           itemStyle: { color: css("--paper"), borderColor: css("--muted"), borderWidth: 1.5 }, tooltip: { show: false },
-          data: showMarks ? [mark(hi, copy.markHigh, "top"), mark(lo, copy.markLow, "bottom")] : [] }] });
+          data: summary && showMarks ? [mark(summary.high, copy.markHigh, "top"), mark(summary.low, copy.markLow, "bottom")] : [] }] });
       }
 
       function updateSummary() {
         const sellShown = chart.getOption().legend?.[0]?.selected?.sell !== false;
         const int = new Intl.NumberFormat(copy.locale);
         const fmt = (v) => int.format(v);
-        updatePeriodSummary(chart, rows, (r) => r.sell, fmt, fmt, "range-summary", copy.rangePeriod, sellShown);
+        updatePeriodSummary(chart, rows, (r) => r.sell, fmt, "range-summary", copy.rangePeriod, sellShown);
       }
 
       function updateFxSummary() {
         const fmt = (v) => v.toFixed(DIGITS[ccy]);
-        updatePeriodSummary(fxChart, fxRows, (r) => r.rate, fmt, fmt, "fx-range-summary", copy.fxRangePeriod, true);
-      }
-
-      function syncRange() {
-        const data = activeRows();
-        const total = (data.at(-1).t - data[0].t) / DAY;
-        const dz = active().getOption().dataZoom[1];
-        const days = ((dz.end - dz.start) / 100) * total;
-        rangeButtons.forEach((b) => {
-          const want = Math.min(+b.dataset.months * 30.44, total);
-          b.setAttribute("aria-pressed", String(!b.disabled && Math.abs(days - want) < 3));
-        });
+        updatePeriodSummary(fxChart, fxRows, (r) => r.rate, fmt, "fx-range-summary", copy.fxRangePeriod);
       }
 
       // a range more than a month longer than the active chart's data shows nothing new; enabled again once history grows
-      function updateRangeButtons() {
-        const data = activeRows();
+      function updateRangeButtons(data, range) {
         const spanDays = (data.at(-1).t - data[0].t) / DAY;
+        const visibleDays = (range.end - range.start) / DAY;
         rangeButtons.forEach((b) => {
           const months = +b.dataset.months;
-          b.disabled = months * 30.44 - 31 > spanDays;
+          const presetDays = months * DAYS_PER_MONTH;
+          b.disabled = presetDays - 31 > spanDays;
           if (months >= 36) b.hidden = b.disabled;
           b.title = !b.hidden && b.disabled ? copy.unavailable : "";
+          b.setAttribute("aria-pressed", String(!b.disabled && Math.abs(visibleDays - Math.min(presetDays, spanDays)) < 3));
         });
       }
 
-      function setRange(months, instant = false) {
-        const data = activeRows();
-        const end = data.at(-1).t;
-        glideTo(active(), Math.max(data[0].t, end - months * 30.44 * DAY), end, instant);
+      function setRange(months) {
         if (view === "gold") clearFocus();
-      }
-
-      // ECharts doesn't animate a dataZoom change (lines and axes jump), so range buttons tween the window ourselves:
-      // ~0.45 s of small dataZoom steps. Summary, marks and the other chart catch up on the last step.
-      let tweening = false;
-      let glideId = 0;
-      function glideTo(c, startValue, endValue, instant = false) {
-        const dz = c.getOption().dataZoom[1];
-        const [s0, e0] = [dz.startValue, dz.endValue];
-        const id = ++glideId;
-        if (instant || !Number.isFinite(s0) || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          tweening = false;
-          c.dispatchAction({ type: "dataZoom", startValue, endValue });
-          return;
-        }
-        const t0 = performance.now();
-        const step = (now) => {
-          if (id !== glideId) return; // a newer click took over
-          const k = Math.min(1, (now - t0) / 450);
-          const ease = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
-          tweening = k < 1;
-          c.dispatchAction({ type: "dataZoom", startValue: s0 + (startValue - s0) * ease, endValue: e0 + (endValue - e0) * ease });
-          if (k < 1) requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      }
-
-      // both charts always show the same dates, so switching tabs keeps your place
-      function mirror(from, to) {
-        if (mirroring || !to) return;
-        const dz = from.getOption().dataZoom[1];
-        if (!Number.isFinite(dz.startValue)) return;
-        mirroring = true;
-        to.dispatchAction({ type: "dataZoom", startValue: dz.startValue, endValue: dz.endValue });
-        mirroring = false;
+        dateWindows.selectPreset(activeHistory(), activeRows(), months, chartWindow(active()));
       }
 
       function zoomUI() {
@@ -977,11 +1050,13 @@
         ];
       }
 
-      const timeAxis = () => ({ type: "time", axisLine: { lineStyle: { color: css("--line") } }, axisTick: { show: false },
+      const timeAxis = (data) => ({ type: "time", min: data[0].t, max: data.at(-1).t,
+        axisLine: { lineStyle: { color: css("--line") } }, axisTick: { show: false },
         axisLabel: { color: css("--muted"), fontSize: chartFontSize, hideOverlap: true,
           formatter: { month: language === "zh" ? "{M}月" : "{MMM}" } }, splitLine: { show: false } });
 
       function renderChart() {
+        dateWindows.stopTransition();
         const line = (key, color, width, type = "solid") => ({
           id: key, name: key, type: "line", showSymbol: false, smooth: false,
           lineStyle: { width, color, type }, itemStyle: { color },
@@ -993,7 +1068,7 @@
           grid: { left: Math.ceil(chartFontSize * 4.25), right: 16, top: Math.ceil(chartFontSize * 2.25), bottom: 72 },
           legend: { show: false },
           tooltip: { trigger: "axis", showContent: false, axisPointer: { type: "line", lineStyle: { color: "transparent" } } },
-          xAxis: timeAxis(),
+          xAxis: timeAxis(rows),
           yAxis: { type: "value", scale: true, axisLine: { show: false }, axisTick: { show: false },
             axisLabel: { color: css("--muted"), fontSize: chartFontSize, hideOverlap: true, formatter: (v) => v.toLocaleString(copy.locale) },
             splitLine: { lineStyle: { color: css("--line") } } },
@@ -1004,9 +1079,8 @@
             line("pawn", css("--pawn"), 1.75, [5, 4]),
           ],
         });
-        refreshFocus();
-        updateSummary();
         renderFx();
+        drawDateWindow();
       }
 
       function renderFx() {
@@ -1019,7 +1093,7 @@
             extraCssText: "box-shadow:none",
             textStyle: { color: css("--ink"), fontSize: chartFontSize },
             formatter: ([p]) => `${fmtDate(p.value[0])}<br>NT$ ${p.value[1].toFixed(DIGITS[ccy])}` },
-          xAxis: timeAxis(),
+          xAxis: timeAxis(fxRows),
           yAxis: { type: "value", scale: true, axisLine: { show: false }, axisTick: { show: false },
             axisLabel: { color: css("--muted"), fontSize: chartFontSize, hideOverlap: true, formatter: (v) => v.toFixed(AXIS_DIGITS[ccy]) },
             splitLine: { lineStyle: { color: css("--line") } } },
@@ -1027,7 +1101,6 @@
           series: [{ id: "fx", type: "line", showSymbol: false, lineStyle: { width: 2, color: css("--accent") }, itemStyle: { color: css("--accent") },
             data: fxRows.map((r) => [r.t, r.rate]) }],
         });
-        updateFxSummary();
       }
 
       // ECharts' inside dataZoom swallows every wheel event over the plot even with wheel zoom/move turned off,
@@ -1039,25 +1112,24 @@
           const c = getChart();
           const data = getRows();
           const zoom = e.ctrlKey || e.metaKey;
-          if (!c || (!zoom && Math.abs(e.deltaX) <= Math.abs(e.deltaY))) return;
+          const horizontal = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+          if ((!zoom && !horizontal) || !c || c !== active() || !data.length) return;
+          const visible = chartWindow(c);
+          const width = c.getWidth();
+          if (!visible || !width) return;
           e.preventDefault(); // also stops the browser's own Ctrl + wheel page zoom
-          const { start, end } = c.getOption().dataZoom[0];
-          const span = end - start;
           if (zoom) {
-            const minSpan = Math.min(100, (7 * DAY / (data.at(-1).t - data[0].t)) * 100); // never narrower than a week
-            const next = Math.max(minSpan, Math.min(100, span * Math.exp(e.deltaY * 0.01)));
-            const pivot = Math.max(0, Math.min(1, e.offsetX / c.getWidth())); // keep the date under the cursor in place
-            const s = Math.max(0, Math.min(100 - next, start + (span - next) * pivot));
-            c.dispatchAction({ type: "dataZoom", start: s, end: s + next });
-            return;
+            const pivot = Math.max(0, Math.min(1, e.offsetX / width)); // keep the date under the cursor in place
+            dateWindows.zoom(activeHistory(), data, visible, Math.exp(e.deltaY * 0.01), pivot);
+          } else {
+            dateWindows.pan(activeHistory(), data, visible, (e.deltaX || e.deltaY) / width);
           }
-          const shift = Math.max(-start, Math.min(100 - end, (e.deltaX / c.getWidth()) * span));
-          if (shift) c.dispatchAction({ type: "dataZoom", start: start + shift, end: end + shift });
         }, { capture: true, passive: false });
       }
 
       const tabs = document.querySelectorAll(".chart-tabs [role=tab]");
       function showView(next) {
+        dateWindows.stopTransition();
         view = next;
         tabs.forEach((t) => {
           const on = t.dataset.view === view;
@@ -1066,11 +1138,7 @@
         });
         $("panel-gold").hidden = view !== "gold";
         $("panel-fx").hidden = view !== "fx";
-        if (view === "gold") refreshFocus();
-        updateRangeButtons();
-        syncRange();
-        updateSummary();
-        updateFxSummary();
+        drawDateWindow();
       }
 
       const amount = (v) => Number.parseFloat(String(v).replace(/,/g, ""));
@@ -1097,14 +1165,16 @@
         dst.value = rate && Number.isFinite(n) ? fmt.format(from === "twd" ? n / rate : n * rate) : "";
       }
 
+      const chartRates = (rates) => (rates ?? []).map((r) => ({ t: Date.parse(`${r.date}T16:00:00+08:00`), rate: r.rate }));
+
       function setCurrency(next) {
+        dateWindows.stopTransition();
         ccy = next;
         savePreference(currencyKey, ccy);
-        fxRows = (fxAll[ccy] || []).map((r) => ({ t: Date.parse(`${r.date}T16:00:00+08:00`), rate: r.rate }));
+        fxRows = chartRates(fxAll[ccy]);
         renderFx();
         updateQuotes();
-        mirror(chart, fxChart); // keep the same dates as the gold chart
-        if (view === "fx") { updateRangeButtons(); syncRange(); updateFxSummary(); }
+        drawDateWindow();
       }
 
       async function main() {
@@ -1112,8 +1182,8 @@
         rows = data.prices.map((p) => ({ t: Date.parse(`${p.date}T10:00:00+08:00`), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell) }));
         fxAll = data.fx || {};
         lastUpdated = Date.parse(data.updated_at);
-        if (!fxAll[ccy]?.length) ccy = "USD";
-        fxRows = (fxAll[ccy] || []).map((r) => ({ t: Date.parse(`${r.date}T16:00:00+08:00`), rate: r.rate }));
+        if (!fxAll[ccy]?.length) ccy = CCYS.find((key) => fxAll[key]?.length) ?? ccy;
+        fxRows = chartRates(fxAll[ccy]);
         $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); convert("twd"); });
         $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); convert("fx"); });
         updateQuotes();
@@ -1130,13 +1200,12 @@
 
         chart.on("updateAxisPointer", (e) => { const a = e.axesInfo?.[0]; if (a) setFocus(nearest(a.value)); });
         chart.on("globalout", clearFocus);
-        chart.on("datazoom", () => { refreshFocus(); if (tweening) return; if (view === "gold") syncRange(); updateSummary(); mirror(chart, fxChart); });
-        fxChart?.on("datazoom", () => { if (tweening) return; if (view === "fx") syncRange(); updateFxSummary(); mirror(fxChart, chart); });
+        chart.on("datazoom", () => acceptChartWindow(chart));
+        fxChart?.on("datazoom", () => acceptChartWindow(fxChart));
         chart.on("legendselectchanged", ({ selected }) => {
           seriesButtons.forEach((button) => {
             button.setAttribute("aria-pressed", String(selected[button.dataset.series]));
           });
-          syncRange();
           updateSummary();
         });
         seriesButtons.forEach((button) => {
@@ -1154,8 +1223,6 @@
           next.focus();
           showView(next.dataset.view);
         });
-        updateRangeButtons();
-        setRange(6, true); // first paint: no animation
         // charts follow their own box automatically: window resize, phone rotation, or a tab coming out of hiding
         // a hidden tab reports width 0: skip it until it is shown
         new ResizeObserver(([e]) => { if (e.contentRect.width) { chart.resize(); refreshFocus(); } }).observe($("chart"));

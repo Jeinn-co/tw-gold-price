@@ -5,6 +5,11 @@ on:
     - cron: "15 2 * * *" # UTC 02:15 = 台北 10:15：金價 10:00 公告後
     - cron: "15 9 * * *" # UTC 09:15 = 台北 17:15：央行匯率 16:00–17:00 公布後
   workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: First deployment when the published snapshot does not exist
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: [index.html, package.json]
@@ -28,44 +33,25 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Keep the live data as a baseline
-        run: |
-          mkdir -p data
-          if curl -fsSL "https://jeinn-co.github.io/tw-gold-price/data/prices.json" -o data/prices.json.tmp; then
-            mv data/prices.json.tmp data/prices.json
-          else
-            rm -f data/prices.json.tmp
-          fi
+      - name: Prepare snapshot
+        id: snapshot
+        env:
+          PAGES_BOOTSTRAP: ${{ inputs.bootstrap }}
+        run: python scripts/fetch.py --pages-event "$GITHUB_EVENT_NAME"
 
-      # a failed run exits non-zero before writing anything, so the last published data stays live
-      - name: Fetch prices
-        id: fetch
-        if: github.event_name != 'push'
-        run: |
-          before=$([ -f data/prices.json ] && sha256sum data/prices.json | awk '{print $1}' || true)
-          python scripts/fetch.py
-          after=$(sha256sum data/prices.json | awk '{print $1}')
-          if [ "$before" = "$after" ]; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No new prices or rates; the live site is already current, so nothing is deployed." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # scheduled runs deploy only when the data changed; a code push or a manual run always deploys
       - name: Assemble the site
-        if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
+        if: steps.snapshot.outputs.publish == 'true'
         run: |
           mkdir -p _site
           cp index.html package.json _site/
           cp -r data _site/
-      - if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
+      - if: steps.snapshot.outputs.publish == 'true'
         uses: actions/configure-pages@v5
-      - if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
+      - if: steps.snapshot.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-      - if: github.event_name != 'schedule' || steps.fetch.outputs.changed == 'true'
+      - if: steps.snapshot.outputs.publish == 'true'
         uses: actions/deploy-pages@v4
         id: deployment
     environment:

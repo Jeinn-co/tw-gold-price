@@ -5,18 +5,26 @@ USD/TWD: Central Bank of the Republic of China (Taiwan) open data, daily interba
 CNY/TWD: Taiwan Futures Exchange (TAIFEX) open data, daily reference rate (no token needed).
 Only currencies with an officially published NT$ rate are kept; nothing is converted through the US dollar.
 Neither source publishes buy/sell rates.
-Exits non-zero before writing anything when the page cannot be parsed, so the published data stays as it was.
+An invalid gold feed or published baseline stops the update before anything is written.
 """
+
+from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import urllib.request
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Callable
+from urllib.error import HTTPError
 
 SOURCE_URL = "https://www.goldlegend.com/tw/price/history"
+PUBLISHED_SNAPSHOT = "https://jeinn-co.github.io/tw-gold-price/data/prices.json"
 TAIPEI = timezone(timedelta(hours=8))
 KEEP_DAYS = 5 * 366  # keep at most five years
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,10 +47,11 @@ def parse_series(html: str, name: str) -> dict[str, int]:
 
 def parse(html: str) -> list[dict]:
     buy, sell = parse_series(html, "buy"), parse_series(html, "sell")
-    if len(sell) < 30:
-        raise ValueError(f"only {len(sell)} days parsed; page layout may have changed")
+    days = sorted(sell.keys() & buy.keys())
+    if len(days) < 30:
+        raise ValueError(f"only {len(days)} complete gold days parsed; page layout may have changed")
     rows = []
-    for day in sorted(sell.keys() & buy.keys()):
+    for day in days:
         s, b = sell[day], buy[day]
         if not (1000 < b <= s < 100000):
             raise ValueError(f"implausible price on {day}: sell={s} buy={b}")
@@ -80,55 +89,129 @@ def get(url: str) -> bytes:
         return res.read()
 
 
-def merge(old: list[dict], new: list[dict]) -> list[dict]:
+def merge(old: list[dict], new: list[dict], *, now: datetime | None = None) -> list[dict]:
     by_date = {r["date"]: r for r in old} | {r["date"]: r for r in new}
-    cutoff = (datetime.now(TAIPEI) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
+    cutoff = ((now or datetime.now(TAIPEI)) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
     return [by_date[d] for d in sorted(by_date) if d >= cutoff]
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "data"))
-    args = ap.parse_args()
+@dataclass(frozen=True)
+class SnapshotPlan:
+    content: bytes | None
+    publish: bool = False
+    warnings: tuple[str, ...] = ()
 
-    html = get(SOURCE_URL).decode("utf-8")
-    try:
-        rows = parse(html)
-    except ValueError as e:
-        print(f"parse failed: {e}", file=sys.stderr)
-        return 1
 
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / "prices.json"
-    saved = json.loads(path.read_text()) if path.exists() else {}
-    prices = merge(saved.get("prices", []), rows)
-    # exchange rates are a bonus: if a source is down, keep the rates we already have and still publish gold
-    fx = {k: v for k, v in saved.get("fx", {}).items() if k in FX_RANGE}  # drop currencies we no longer publish
+def plan_snapshot(
+    checkout: bytes | None,
+    fetch: Callable[[str], bytes],
+    now: datetime,
+    *,
+    pages_event: str | None = None,
+    bootstrap: bool = False,
+) -> SnapshotPlan:
+    """Decide which snapshot bytes to write and whether Pages should deploy them."""
+    baseline = checkout
+    from_pages = False
+    if pages_event:
+        try:
+            baseline = fetch(f"{PUBLISHED_SNAPSHOT}?t={int(now.timestamp())}")
+        except HTTPError as error:
+            if error.code != 404 or pages_event != "workflow_dispatch" or not bootstrap:
+                raise ValueError(f"cannot read published snapshot: {error}") from error
+        except OSError as error:
+            raise ValueError(f"cannot read published snapshot: {error}") from error
+        else:
+            from_pages = True
+
+    baseline_name = "published snapshot" if from_pages else "saved snapshot"
     try:
-        fx["USD"] = merge(fx.get("USD", []), parse_fx(json.loads(get(FX_URL))))
-    except Exception as e:  # noqa: BLE001
-        print(f"USD/TWD (central bank) fetch failed, keeping previous rates: {e}", file=sys.stderr)
+        saved = json.loads(baseline) if baseline is not None else {}
+    except ValueError as error:
+        raise ValueError(f"{baseline_name} is not valid JSON") from error
+    if not isinstance(saved, dict):
+        raise ValueError(f"{baseline_name} has an invalid structure")
+    saved_prices = saved.get("prices", [])
+    saved_fx = saved.get("fx", {})
+    if not isinstance(saved_prices, list) or not isinstance(saved_fx, dict):
+        raise ValueError(f"{baseline_name} has an invalid structure")
+    if from_pages and not saved_prices:
+        raise ValueError("published snapshot has no gold prices")
+    if pages_event == "push":
+        return SnapshotPlan(baseline, publish=True)
+
+    prices = merge(saved_prices, parse(fetch(SOURCE_URL).decode("utf-8")), now=now)
+    if not prices:
+        raise ValueError("no gold prices remain within the retention window")
+
+    fx = {ccy: rows for ccy, rows in saved_fx.items() if ccy in FX_RANGE}
+    warnings = []
     try:
-        for ccy, rows_ in parse_taifex(json.loads(get(TAIFEX_URL))).items():
-            fx[ccy] = merge(fx.get(ccy, []), rows_)
-    except Exception as e:  # noqa: BLE001
-        print(f"TAIFEX fetch failed, keeping previous rates: {e}", file=sys.stderr)
-    # prices.json is the site's cache: leave it untouched when nothing changed, so the workflow commits and deploys nothing
-    if prices == saved.get("prices") and fx == saved.get("fx"):
-        print(f"no change: {len(prices)} days, latest {prices[-1]}")
-        return 0
-    path.write_text(json.dumps({
-        "updated_at": datetime.now(TAIPEI).isoformat(timespec="minutes"),
+        fx["USD"] = merge(fx.get("USD", []), parse_fx(json.loads(fetch(FX_URL))), now=now)
+    except Exception as error:  # noqa: BLE001
+        warnings.append(f"USD/TWD (central bank) fetch failed, keeping previous rates: {error}")
+    try:
+        for ccy, rows in parse_taifex(json.loads(fetch(TAIFEX_URL))).items():
+            fx[ccy] = merge(fx.get(ccy, []), rows, now=now)
+    except Exception as error:  # noqa: BLE001
+        warnings.append(f"TAIFEX fetch failed, keeping previous rates: {error}")
+
+    if prices == saved_prices and fx == saved.get("fx"):
+        publish = pages_event == "workflow_dispatch"
+        return SnapshotPlan(baseline if publish else None, publish, tuple(warnings))
+
+    content = json.dumps({
+        "updated_at": now.isoformat(timespec="minutes"),
         "source": SOURCE_URL,
         "unit": "TWD/錢",
         "prices": prices,
         "fx_sources": {"USD": FX_URL, "CNY": TAIFEX_URL},
         "fx": fx,
-    }, ensure_ascii=False, separators=(",", ":")))
-    print(f"wrote {len(prices)} days, latest {prices[-1]}")
-    for ccy, rows_ in fx.items():
-        print(f"  {ccy}/TWD {len(rows_)} days, latest {rows_[-1] if rows_ else None}")
+    }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return SnapshotPlan(content, pages_event is not None, tuple(warnings))
+
+
+def write_snapshot(path: Path, content: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+            draft = Path(file.name)
+            file.write(content)
+        draft.replace(path)
+    finally:
+        if draft is not None:
+            draft.unlink(missing_ok=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(ROOT / "data"))
+    ap.add_argument("--pages-event", choices=("push", "schedule", "workflow_dispatch"))
+    args = ap.parse_args()
+
+    path = Path(args.out) / "prices.json"
+    try:
+        checkout = path.read_bytes() if path.exists() else None
+        plan = plan_snapshot(
+            checkout, get, datetime.now(TAIPEI), pages_event=args.pages_event,
+            bootstrap=os.getenv("PAGES_BOOTSTRAP") == "true",
+        )
+        for warning in plan.warnings:
+            print(warning, file=sys.stderr)
+        if plan.content is not None and plan.content != checkout:
+            write_snapshot(path, plan.content)
+        if args.pages_event and (github_output := os.getenv("GITHUB_OUTPUT")):
+            with Path(github_output).open("a", encoding="utf-8") as output:
+                output.write(f"publish={str(plan.publish).lower()}\n")
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(f"snapshot update failed: {error}", file=sys.stderr)
+        return 1
+
+    if plan.content is not None:
+        print(f"snapshot ready: {path}")
+    else:
+        print("snapshot unchanged")
     return 0
 
 
