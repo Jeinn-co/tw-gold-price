@@ -1,6 +1,6 @@
 {
   "name": "tw-gold-price",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "private": true,
   "description": "金價圖：台灣銀樓公會黃金牌價與精品估價（賣出價 8 成）走勢，每天更新並發布成 GitHub Pages 靜態網站；版本號顯示在標題旁"
 }
