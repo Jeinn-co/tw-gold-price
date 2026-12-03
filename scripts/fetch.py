@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FX_URL = "https://cpx.cbc.gov.tw/api/OpenData/FTDOpenData_Day"
 TAIFEX_URL = "https://openapi.taifex.com.tw/v1/DailyForeignExchangeRates"
 # plausible NT$ per one unit; anything outside means the feed changed, so we refuse it
+# the page defines the same currencies in js/snapshot.js CURRENCIES; tests/web.test.mjs checks they match
 FX_RANGE = {"USD": (20, 50), "CNY": (3, 7)}
 
 
@@ -102,20 +103,26 @@ class SnapshotPlan:
     warnings: tuple[str, ...] = ()
 
 
-def plan_snapshot(
+@dataclass(frozen=True)
+class _Baseline:
+    content: bytes | None
+    prices: list
+    fx: dict
+
+
+def _choose_baseline(
     checkout: bytes | None,
     fetch: Callable[[str], bytes],
     now: datetime,
-    *,
-    pages_event: str | None = None,
-    bootstrap: bool = False,
-) -> SnapshotPlan:
-    """Decide which snapshot bytes to write and whether Pages should deploy them."""
-    baseline = checkout
+    pages_event: str | None,
+    bootstrap: bool,
+) -> _Baseline:
+    """Pages runs build on the published snapshot; local runs build on the checkout."""
+    content = checkout
     from_pages = False
     if pages_event:
         try:
-            baseline = fetch(f"{PUBLISHED_SNAPSHOT}?t={int(now.timestamp())}")
+            content = fetch(f"{PUBLISHED_SNAPSHOT}?t={int(now.timestamp())}")
         except HTTPError as error:
             if error.code != 404 or pages_event != "workflow_dispatch" or not bootstrap:
                 raise ValueError(f"cannot read published snapshot: {error}") from error
@@ -124,27 +131,31 @@ def plan_snapshot(
         else:
             from_pages = True
 
-    baseline_name = "published snapshot" if from_pages else "saved snapshot"
+    name = "published snapshot" if from_pages else "saved snapshot"
     try:
-        saved = json.loads(baseline) if baseline is not None else {}
+        saved = json.loads(content) if content is not None else {}
     except ValueError as error:
-        raise ValueError(f"{baseline_name} is not valid JSON") from error
+        raise ValueError(f"{name} is not valid JSON") from error
     if not isinstance(saved, dict):
-        raise ValueError(f"{baseline_name} has an invalid structure")
-    saved_prices = saved.get("prices", [])
-    saved_fx = saved.get("fx", {})
-    if not isinstance(saved_prices, list) or not isinstance(saved_fx, dict):
-        raise ValueError(f"{baseline_name} has an invalid structure")
-    if from_pages and not saved_prices:
+        raise ValueError(f"{name} has an invalid structure")
+    prices = saved.get("prices", [])
+    fx = saved.get("fx", {})
+    if not isinstance(prices, list) or not isinstance(fx, dict):
+        raise ValueError(f"{name} has an invalid structure")
+    if from_pages and not prices:
         raise ValueError("published snapshot has no gold prices")
-    if pages_event == "push":
-        return SnapshotPlan(baseline, publish=True)
+    return _Baseline(content, prices, fx)
 
-    prices = merge(saved_prices, parse(fetch(SOURCE_URL).decode("utf-8")), now=now)
+
+def _refresh(
+    baseline: _Baseline, fetch: Callable[[str], bytes], now: datetime,
+) -> tuple[list, dict, tuple[str, ...]]:
+    """Gold must refresh; each exchange-rate source is best effort and keeps its old rates on failure."""
+    prices = merge(baseline.prices, parse(fetch(SOURCE_URL).decode("utf-8")), now=now)
     if not prices:
         raise ValueError("no gold prices remain within the retention window")
 
-    fx = {ccy: rows for ccy, rows in saved_fx.items() if ccy in FX_RANGE}
+    fx = {ccy: rows for ccy, rows in baseline.fx.items() if ccy in FX_RANGE}
     warnings = []
     try:
         fx["USD"] = merge(fx.get("USD", []), parse_fx(json.loads(fetch(FX_URL))), now=now)
@@ -155,11 +166,45 @@ def plan_snapshot(
             fx[ccy] = merge(fx.get(ccy, []), rows, now=now)
     except Exception as error:  # noqa: BLE001
         warnings.append(f"TAIFEX fetch failed, keeping previous rates: {error}")
+    return prices, fx, tuple(warnings)
 
-    if prices == saved_prices and fx == saved.get("fx"):
-        publish = pages_event == "workflow_dispatch"
-        return SnapshotPlan(baseline if publish else None, publish, tuple(warnings))
 
+# (Pages event, data changed) -> (which snapshot to emit, deploy to Pages)
+# a code push skips the refresh, so it always arrives here as unchanged
+_PUBLISH_RULES: dict[tuple[str | None, bool], tuple[str | None, bool]] = {
+    (None, False): (None, False),
+    (None, True): ("fresh", False),
+    ("push", False): ("baseline", True),
+    ("schedule", False): (None, False),
+    ("schedule", True): ("fresh", True),
+    ("workflow_dispatch", False): ("baseline", True),
+    ("workflow_dispatch", True): ("fresh", True),
+}
+_PAGES_EVENTS = frozenset(event for event, _ in _PUBLISH_RULES)
+
+
+def plan_snapshot(
+    checkout: bytes | None,
+    fetch: Callable[[str], bytes],
+    now: datetime,
+    *,
+    pages_event: str | None = None,
+    bootstrap: bool = False,
+) -> SnapshotPlan:
+    """Decide which snapshot bytes to write and whether Pages should deploy them."""
+    if pages_event not in _PAGES_EVENTS:
+        raise ValueError(f"unsupported pages_event: {pages_event!r}")
+    baseline = _choose_baseline(checkout, fetch, now, pages_event, bootstrap)
+    if pages_event == "push":
+        prices, fx, warnings = baseline.prices, baseline.fx, ()
+    else:
+        prices, fx, warnings = _refresh(baseline, fetch, now)
+
+    emit, publish = _PUBLISH_RULES[(pages_event, prices != baseline.prices or fx != baseline.fx)]
+    if emit is None:
+        return SnapshotPlan(None, publish, warnings)
+    if emit == "baseline":
+        return SnapshotPlan(baseline.content, publish, warnings)
     content = json.dumps({
         "updated_at": now.isoformat(timespec="minutes"),
         "source": SOURCE_URL,
@@ -168,7 +213,7 @@ def plan_snapshot(
         "fx_sources": {"USD": FX_URL, "CNY": TAIFEX_URL},
         "fx": fx,
     }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return SnapshotPlan(content, pages_event is not None, tuple(warnings))
+    return SnapshotPlan(content, publish, warnings)
 
 
 def write_snapshot(path: Path, content: bytes) -> None:

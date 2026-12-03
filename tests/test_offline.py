@@ -33,7 +33,8 @@ try:
 except ValueError:
     pass
 
-fx = parse_fx([{"日期": f"202611{d:02d}", "NTD_USD": "32.935"} for d in range(1, 31)])
+cbc = [{"日期": f"202611{d:02d}", "NTD_USD": "32.935"} for d in range(1, 31)]
+fx = parse_fx(cbc)
 assert fx[0] == {"date": "2026-11-01", "rate": 32.935}, fx[0]
 try:
     parse_fx([{"日期": "20261127", "NTD_USD": "3293.5"}] * 30)  # implausible rate
@@ -49,29 +50,68 @@ published = json.dumps({"prices": rows, "fx": {"USD": fx, **tx}}).encode("utf-8"
 checkout = json.dumps({"prices": rows[:-1]}).encode("utf-8")
 
 
-def read_snapshot_or_feeds(url):
-    url = url.partition("?")[0]
-    if url == FX_URL:
-        raise OSError("central bank unavailable")
-    return {PUBLISHED_SNAPSHOT: published, SOURCE_URL: html.encode("utf-8"),
-            TAIFEX_URL: json.dumps(taifex).encode("utf-8")}[url]
+def serve(snapshot, failing=(FX_URL,)):
+    """Fake network: Pages serves `snapshot` (None = 404); URLs in `failing` are down."""
+    def fetch(url):
+        url = url.partition("?")[0]
+        if url == PUBLISHED_SNAPSHOT and snapshot is None:
+            raise HTTPError(url, 404, "not found", None, None)
+        if url in failing:
+            raise OSError(f"{url} unavailable")
+        return {PUBLISHED_SNAPSHOT: snapshot, SOURCE_URL: html.encode("utf-8"),
+                FX_URL: json.dumps(cbc).encode("utf-8"),
+                TAIFEX_URL: json.dumps(taifex).encode("utf-8")}[url]
+    return fetch
 
 
-def snapshot_missing(url):
-    assert url.partition("?")[0] == PUBLISHED_SNAPSHOT, url
-    raise HTTPError(url, 404, "not found", None, None)
+def expect_error(message, *args, **kwargs):
+    try:
+        plan_snapshot(*args, **kwargs)
+        raise AssertionError(f"expected ValueError containing {message!r}")
+    except ValueError as error:
+        assert message in str(error), error
 
 
-plan = plan_snapshot(checkout, read_snapshot_or_feeds, now, pages_event="push")
-assert plan.publish and plan.content == published
+# a code push republishes the live snapshot untouched
+plan = plan_snapshot(checkout, serve(published, failing=(SOURCE_URL, FX_URL, TAIFEX_URL)), now, pages_event="push")
+assert plan.publish and plan.content == published and not plan.warnings
 
-plan = plan_snapshot(checkout, read_snapshot_or_feeds, now, pages_event="schedule")
+# a scheduled run with nothing new deploys nothing; the central bank outage is only a warning
+plan = plan_snapshot(checkout, serve(published), now, pages_event="schedule")
 assert not plan.publish and plan.content is None and len(plan.warnings) == 1
 
-try:
-    plan_snapshot(checkout, snapshot_missing, now, pages_event="push")
-    raise AssertionError("a code push must not publish the older checkout snapshot")
-except ValueError as error:
-    assert "cannot read published snapshot" in str(error)
+# a code push must not fall back to the older checkout snapshot
+expect_error("cannot read published snapshot", checkout, serve(None), now, pages_event="push")
+
+# first deployment: a manual run with bootstrap builds from nothing when Pages has no snapshot
+plan = plan_snapshot(None, serve(None), now, pages_event="workflow_dispatch", bootstrap=True)
+assert plan.publish and len(json.loads(plan.content)["prices"]) == 30
+expect_error("cannot read published snapshot", None, serve(None), now, pages_event="workflow_dispatch")
+
+# a manual run with nothing new still redeploys the live snapshot
+plan = plan_snapshot(checkout, serve(published), now, pages_event="workflow_dispatch")
+assert plan.publish and plan.content == published
+
+# new data on Pages runs is written and deployed
+plan = plan_snapshot(None, serve(checkout), now, pages_event="schedule")
+assert plan.publish and json.loads(plan.content)["prices"] == rows
+
+# a local run builds on the checkout and never deploys
+plan = plan_snapshot(checkout, serve(None), now)
+assert not plan.publish and json.loads(plan.content)["prices"] == rows
+plan = plan_snapshot(published, serve(None), now)
+assert not plan.publish and plan.content is None
+
+# an unreadable baseline stops the update
+expect_error("saved snapshot is not valid JSON", b"<html>", serve(published), now)
+expect_error("published snapshot is not valid JSON", checkout, serve(b"<html>"), now, pages_event="schedule")
+
+# a baseline without "fx" is unchanged when both rate sources are down
+no_fx = json.dumps({"prices": rows}).encode("utf-8")
+plan = plan_snapshot(no_fx, serve(None, failing=(FX_URL, TAIFEX_URL)), now)
+assert plan.content is None and len(plan.warnings) == 2
+
+# an unknown Pages event fails before touching the network
+expect_error("unsupported pages_event", checkout, serve(None), now, pages_event="pull_request")
 
 print("ok")

@@ -40,6 +40,7 @@ GitHub Actions 每天抓取兩次，有新資料才會重新部署（GitHub 排�
 python3 scripts/fetch.py                    # 寫入 data/prices.json
 python3 scripts/fetch.py --out /tmp/gold     # 輸出到別的資料夾
 python3 tests/test_offline.py                # 離線檢查解析、合併與快照發布規則
+node --test tests/                           # 離線檢查日期區間、快照讀取與幣別定義
 python3 -m http.server 8000                  # 開 http://localhost:8000 看圖
 ```
 
