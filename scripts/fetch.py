@@ -108,16 +108,13 @@ def get(url: str) -> bytes:
 def bank_client() -> Callable[[str, str, str], bytes]:
     """The bank's history form needs a token and cookie from its page; load them once, then post per currency."""
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
-    token = None
+    page = _read(opener.open, urllib.request.Request(BANK_PAGE, headers={"User-Agent": USER_AGENT}))
+    m = re.search(r'name="__RequestVerificationToken" type="hidden" value="([^"]+)"', page.decode("utf-8"))
+    if not m:
+        raise ValueError("bank form token not found")
+    token = m.group(1)
 
     def history(ccy: str, start: str, end: str) -> bytes:
-        nonlocal token
-        if token is None:
-            page = _read(opener.open, urllib.request.Request(BANK_PAGE, headers={"User-Agent": USER_AGENT}))
-            m = re.search(r'name="__RequestVerificationToken" type="hidden" value="([^"]+)"', page.decode("utf-8"))
-            if not m:
-                raise ValueError("bank form token not found")
-            token = m.group(1)
         body = urllib.parse.urlencode({
             "__RequestVerificationToken": token, "Curryency": ccy.lower(), "RateType": "1",  # 1 = spot
             "Range": "-1", "StartDate": start.replace("-", "/"), "EndDate": end.replace("-", "/"),
@@ -138,7 +135,10 @@ def parse_bank(ccy: str, content: bytes) -> list[dict]:
     for r in data["result"]:
         if r["currencyCode"] != ccy:
             raise ValueError(f"bank returned {r['currencyCode']} for {ccy}")
-        rows[r["sourceTime"][:10]] = round((float(r["buy"]) + float(r["sell"])) / 2, 6)
+        buy, sell = float(r["buy"]), float(r["sell"])
+        if not (0 < buy <= sell):
+            raise ValueError(f"implausible {ccy} buy/sell on {r['sourceTime'][:10]}: buy={buy} sell={sell}")
+        rows[r["sourceTime"][:10]] = round((buy + sell) / 2, 6)
     return [{"date": datetime.strptime(d, "%Y-%m-%d").date().isoformat(), "rate": rate} for d, rate in sorted(rows.items())]
 
 
@@ -165,6 +165,8 @@ class RateSource:
 
 def bank_source(history: Callable[[str, str, str], bytes] | None = None) -> RateSource:
     def fetch(currencies: tuple[str, ...], start: str, end: str) -> dict:
+        if not currencies:
+            return {}
         client = history or bank_client()
         out: dict[str, list[dict] | Exception] = {}
         for ccy in currencies:
@@ -187,9 +189,12 @@ def reference_source(fetch_url: Callable[[str], bytes]) -> RateSource:
     return RateSource("Frankfurter", frozenset(REFERENCE_CURRENCIES), fetch)
 
 
-def rate_sources(fetch_url: Callable[[str], bytes]) -> tuple[RateSource, ...]:
+def rate_sources(
+    fetch_url: Callable[[str], bytes],
+    bank_history: Callable[[str, str, str], bytes] | None = None,
+) -> tuple[RateSource, ...]:
     """Production rate sources, highest priority first."""
-    return (bank_source(), central_bank_source(fetch_url), reference_source(fetch_url))
+    return (bank_source(bank_history), central_bank_source(fetch_url), reference_source(fetch_url))
 
 
 def refresh_fx(

@@ -37,14 +37,19 @@ except ValueError:
 cbc = [{"日期": f"202611{d:02d}", "NTD_USD": "32.935"} for d in range(1, 31)]
 assert parse_fx(cbc)[0] == {"date": "2026-11-01", "rate": 32.935}
 
-bank_json = lambda ccy, code=None: json.dumps({"statusCode": 200, "message": "Success", "result": [
-    {"currencyCode": code or ccy, "rateType": "即期", "buy": 0.2027, "sell": 0.2067, "sourceTime": "2026-11-01 00:00:00"}]}).encode()
+bank_json = lambda ccy, code=None, buy=0.2027, sell=0.2067: json.dumps({"statusCode": 200, "message": "Success", "result": [
+    {"currencyCode": code or ccy, "rateType": "即期", "buy": buy, "sell": sell, "sourceTime": "2026-11-01 00:00:00"}]}).encode()
 assert parse_bank("JPY", bank_json("JPY")) == [{"date": "2026-11-01", "rate": 0.2047}]  # buy/sell midpoint
-try:
-    parse_bank("JPY", bank_json("JPY", code="USD"))
-    raise AssertionError("expected ValueError")
-except ValueError:
-    pass
+for ccy, bad in (
+    ("JPY", bank_json("JPY", code="USD")),
+    ("GBP", bank_json("GBP", buy=0, sell=42.75)),
+    ("JPY", bank_json("JPY", buy=0.21, sell=0.20)),
+):
+    try:
+        parse_bank(ccy, bad)
+        raise AssertionError("expected ValueError")
+    except ValueError:
+        pass
 
 assert parse_reference([{"date": "2026-11-01", "base": "TWD", "quote": "JPY", "rate": 5}], ("JPY",)) == {
     "JPY": [{"date": "2026-11-01", "rate": 0.2}]}

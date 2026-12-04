@@ -147,6 +147,7 @@ let gold; // ChartView of the gold prices
 let fx; // ChartView of the exchange rates, only when the snapshot has any
 let view = "gold";
 let focus = -1;
+let converterFrom = "twd";
 const currencyKey = "tw-gold-price-ccy";
 const savedCcy = readPreference(currencyKey);
 let ccy = Object.hasOwn(CURRENCIES, savedCcy ?? "") ? savedCcy : "USD";
@@ -239,7 +240,7 @@ function updateQuotes() {
     button.textContent = `${copy.ccyNames[c]} ${c}`;
     button.setAttribute("aria-pressed", String(c === ccy));
   });
-  convert("twd");
+  convert(converterFrom);
 }
 
 const THEME_COPY = { auto: "themeAuto", light: "themeLight", dark: "themeDark" };
@@ -605,8 +606,8 @@ async function main() {
   snapshot = loadSnapshot(await (await fetch(`data/prices.json?t=${Date.now()}`)).json());
   if (!fxRows().length) ccy = snapshot.currencies[0] ?? ccy;
   $("converter").addEventListener("submit", (e) => e.preventDefault());
-  $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); convert("twd"); });
-  $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); convert("fx"); });
+  $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); converterFrom = "twd"; convert("twd"); });
+  $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); converterFrom = "fx"; convert("fx"); });
   updateQuotes();
 
   gold = createChartView($("chart"), $("panel-gold"), {
