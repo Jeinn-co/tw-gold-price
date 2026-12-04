@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>金價與匯率走勢</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src https://cdnjs.cloudflare.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
-    <meta name="description" content="黃金參考牌價（賣出、買進）、精品估價（賣出價 8 成）與美元兌新台幣匯率走勢，每天更新。" />
+    <meta name="description" content="黃金參考牌價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。" />
     <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.28.1/tabler-icons.min.css" integrity="sha384-EXWfUvTBMRjhfgFu0KSzIwNHayaoh2eirpyKB6n1xPHy2CkJRybNkOiYGLrcG+on" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <script src="js/theme-init.js"></script>
@@ -174,9 +174,6 @@
       .converter input:focus { border-color: var(--accent); background: color-mix(in srgb, var(--wash), var(--accent) 5%); }
       .converter input::placeholder { color: var(--muted); opacity: 1; font-size: 1rem; font-weight: 400; }
       .converter small { color: var(--muted); font-size: 1rem; line-height: 1.5; }
-      .more-fx ul { display: grid; gap: 6px; margin: 10px 0 0; padding-inline-start: 1.4em; }
-      .more-fx a { color: inherit; text-decoration-color: var(--line); text-underline-offset: 0.25em; }
-      .more-fx a:hover { color: var(--ink); text-decoration-color: currentColor; }
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       .chart-tabs { display: flex; flex-wrap: wrap; gap: 0 4px; }
       .chart-tabs button { min-height: 44px; min-inline-size: 0; padding: 4px 12px; border: 0; border-block-end: 2px solid transparent; background: transparent;
@@ -361,7 +358,6 @@
               </div>
               <div class="quote-meta">
                 <span class="stale" id="fx-stale" data-copy="notUpdated" hidden>今日未更新</span>
-                <span id="fx-source"></span>
               </div>
             </div>
             <dl class="quotes fx-quotes">
@@ -399,17 +395,9 @@
           <div id="fx-chart" role="img" data-copy-label="fxChart" aria-label="外幣兌新台幣匯率走勢折線圖"></div>
         </div>
         <section class="note reading more-fx" aria-labelledby="fx-notes-heading">
-          <h3 id="fx-notes-heading" data-copy="fxNotesHeading">匯率從哪裡來？</h3>
-          <p class="reading-lead" data-copy="fxScope">美元用央行收盤匯率，人民幣用期交所參考匯率。</p>
-          <p data-copy="fxSchedule">每個幣別每天取一筆官方資料。美元採下午 4 點的收盤匯率。</p>
-          <div class="reading-meta">
-            <p data-copy="fxBankRates">實際換匯請以銀行當下的牌告為準。日圓、韓元、歐元等其他幣別可查臺灣銀行牌告匯率。</p>
-            <ul>
-              <li><a href="https://rate.bot.com.tw/xrt?Lang=zh-TW" rel="noopener" data-copy="moreBot">臺灣銀行牌告匯率（現金、即期買賣價）</a></li>
-              <li><a href="https://www.taifex.com.tw/cht/3/dailyFXRate" rel="noopener" data-copy="moreTaifex">期交所每日外幣參考匯率</a></li>
-              <li><a href="https://www.cbc.gov.tw/tw/lp-645-1.html" rel="noopener" data-copy="moreCbc">中央銀行新臺幣／美元收盤匯率</a></li>
-            </ul>
-          </div>
+          <h3 id="fx-notes-heading" data-copy="fxNotesHeading">關於匯率</h3>
+          <p class="reading-lead" data-copy="fxScope">匯率資料僅供參考，不是絕對的。</p>
+          <p class="reading-meta" data-copy="fxBankRates">實際換匯請以銀行當下的牌告為準。</p>
         </section>
       </div>
 
@@ -456,13 +444,6 @@
           <div>
             <dt data-copy="refOwn">金價來源</dt>
             <dd><a href="https://www.goldlegend.com/tw/price/history" rel="noopener" data-copy="sourceLink">黃金價格資訊站</a></dd>
-          </div>
-          <div>
-            <dt data-copy="refFx">匯率來源</dt>
-            <dd>
-              <a href="https://data.gov.tw/dataset/7232" rel="noopener" data-copy="refFxLink">中央銀行（美元）</a>
-              <a href="https://openapi.taifex.com.tw/" rel="noopener" data-copy="refTaifex">臺灣期貨交易所（人民幣）</a>
-            </dd>
           </div>
           <div>
             <dt data-copy="refIntl">參考金價</dt>

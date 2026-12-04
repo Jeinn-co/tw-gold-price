@@ -1,5 +1,5 @@
 import { DAY, createDateWindow, describeWindow } from "./date-window.js";
-import { CURRENCIES, loadSnapshot } from "./snapshot.js";
+import { CURRENCIES, FX_CHOICES, loadSnapshot } from "./snapshot.js";
 
 const $ = (id) => document.getElementById(id);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -14,30 +14,22 @@ const chartError = $("chart-error");
 const messages = {
   zh: {
     locale: "zh-Hant-TW",
-    title: "金價與匯率走勢", tabGold: "黃金參考牌價", tabFx: "外幣匯率", views: "圖表", goldTitle: "黃金參考牌價", goldTitleOn: "{when}{date} 黃金參考牌價", fxTitleOn: "{when}{date} {ccy}{kind}", today: "今日 ", yesterday: "昨日 ", earlier: "", notUpdated: "今日未更新", rateKind: { USD: "收盤匯率", CNY: "參考匯率" }, lastUpdated: "最後更新", ccyLabel: "幣別", markHigh: "高", markLow: "低", amountHint: "輸入金額",
+    title: "金價與匯率走勢", tabGold: "黃金參考牌價", tabFx: "外幣匯率", views: "圖表", goldTitle: "黃金參考牌價", goldTitleOn: "{when}{date} 黃金參考牌價", fxTitleOn: "{when}{date} {ccy}匯率", today: "今日 ", yesterday: "昨日 ", earlier: "", notUpdated: "今日未更新", lastUpdated: "最後更新", ccyLabel: "幣別", markHigh: "高", markLow: "低", amountHint: "輸入金額",
     schedule: "每天 10:15、17:15 檢查新資料（台北時間）",
     rangePeriod: "賣出價區間", fxRangePeriod: "匯率區間", rangeHigh: "最高", rangeLow: "最低", rangeChange: "區間漲跌", rangeDays: "{n} 天",
     converterHeading: "匯率試算",
     cvNote: "任一欄都可輸入金額，另一欄會以最新參考匯率試算。",
-    ccyNames: { USD: "美元", CNY: "人民幣" },
+    ccyNames: { USD: "美元", JPY: "日圓", EUR: "歐元", HKD: "港幣", GBP: "英鎊" },
     currencyWithCode: "{name}（{code}）",
     fxBasis: "1 {currency} 約等於",
     twd: "新台幣（TWD）",
-    srcCbc: "中央銀行銀行間收盤匯率", srcTaifex: "期交所每日參考匯率",
-    fxNotesHeading: "匯率從哪裡來？",
-    fxScope: "美元用央行收盤匯率，人民幣用期交所參考匯率。",
-    fxSchedule: "每個幣別每天取一筆官方資料。美元採下午 4 點的收盤匯率。",
-    fxBankRates: "實際換匯請以銀行當下的牌告為準。日圓、韓元、歐元等其他幣別可查臺灣銀行牌告匯率。",
-    moreBot: "臺灣銀行牌告匯率（現金、即期買賣價）",
-    moreTaifex: "期交所每日外幣參考匯率",
-    moreCbc: "中央銀行新臺幣／美元收盤匯率",
-    description: "黃金參考牌價（賣出、買進）、精品估價（賣出價 8 成）與美元兌新台幣匯率走勢，每天更新。",
+    fxNotesHeading: "關於匯率",
+    fxScope: "匯率資料僅供參考，不是絕對的。",
+    fxBankRates: "實際換匯請以銀行當下的牌告為準。",
+    description: "黃金參考牌價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。",
     asOf: "資料日期",
     refOwn: "金價來源",
     sourceLink: "黃金價格資訊站",
-    refFx: "匯率來源",
-    refFxLink: "中央銀行（美元）",
-    refTaifex: "臺灣期貨交易所（人民幣）",
     disclaimer: "本站資料僅供參考，正確性與即時性無法保證。",
     tradeNote: "實際買賣請以各銀樓、銀行當日報價為準。",
     fxTitle: "外幣匯率", fxChart: "外幣兌新台幣匯率走勢折線圖",
@@ -86,30 +78,22 @@ const messages = {
   },
   en: {
     locale: "en-US",
-    title: "Gold & Exchange Rate Trends", tabGold: "Gold reference prices", tabFx: "Exchange rates", views: "Charts", goldTitle: "Gold reference prices", goldTitleOn: "Gold reference prices {when}{date}", fxTitleOn: "{ccy} {kind} {when}{date}", today: "today, ", yesterday: "yesterday, ", earlier: "on ", notUpdated: "Not updated today", rateKind: { USD: "closing rate", CNY: "reference rate" }, lastUpdated: "Last updated", ccyLabel: "Currency", markHigh: "High", markLow: "Low", amountHint: "Amount",
+    title: "Gold & Exchange Rate Trends", tabGold: "Gold reference prices", tabFx: "Exchange rates", views: "Charts", goldTitle: "Gold reference prices", goldTitleOn: "Gold reference prices {when}{date}", fxTitleOn: "{ccy} rate {when}{date}", today: "today, ", yesterday: "yesterday, ", earlier: "on ", notUpdated: "Not updated today", lastUpdated: "Last updated", ccyLabel: "Currency", markHigh: "High", markLow: "Low", amountHint: "Amount",
     schedule: "New data is checked daily at 10:15 and 17:15 Taipei time",
     rangePeriod: "Sell price over this period", fxRangePeriod: "Rate over this period", rangeHigh: "High", rangeLow: "Low", rangeChange: "Change", rangeDays: "{n} days",
     converterHeading: "Currency converter",
     cvNote: "Enter an amount on either side for an estimate using the latest reference rate.",
-    ccyNames: { USD: "US dollar", CNY: "Chinese yuan" },
+    ccyNames: { USD: "US dollar", JPY: "Japanese yen", EUR: "Euro", HKD: "Hong Kong dollar", GBP: "British pound" },
     currencyWithCode: "{name} ({code})",
     fxBasis: "1 {currency} is about",
     twd: "New Taiwan dollars (TWD)",
-    srcCbc: "Central Bank interbank closing rate", srcTaifex: "TAIFEX daily reference rate",
-    fxNotesHeading: "Where the rates come from",
-    fxScope: "US dollar rates come from the Central Bank, and Chinese yuan rates come from TAIFEX.",
-    fxSchedule: "The chart uses one official rate per currency per day. For the US dollar, that’s the 4 p.m. closing rate.",
-    fxBankRates: "For an actual exchange, use your bank’s current rate. Bank of Taiwan also lists rates for other currencies, including the yen, won and euro.",
-    moreBot: "Bank of Taiwan posted rates (cash and spot)",
-    moreTaifex: "TAIFEX daily reference rates",
-    moreCbc: "Central Bank NT$/US$ closing rate",
-    description: "Daily gold reference prices (sell and buy) compiled by a third-party site, jewelry estimates at 80% of the sell price, and the US dollar to New Taiwan dollar rate.",
+    fxNotesHeading: "About the rates",
+    fxScope: "Exchange rates are for reference only and may not be exact.",
+    fxBankRates: "For an actual exchange, use your bank’s current rate.",
+    description: "Daily gold reference prices (sell and buy) compiled by a third-party site, jewelry estimates at 80% of the sell price, and US dollar, yen, euro, Hong Kong dollar and pound rates against the New Taiwan dollar.",
     asOf: "As of",
     refOwn: "Gold price source",
     sourceLink: "GoldLegend",
-    refFx: "Exchange rate sources",
-    refFxLink: "Central Bank (US dollar)",
-    refTaifex: "Taiwan Futures Exchange (Chinese yuan)",
     disclaimer: "Figures are for reference only, with no guarantee of accuracy or timeliness.",
     tradeNote: "For actual trades, use your dealer’s or bank’s quote for the day.",
     fxTitle: "Exchange rates", fxChart: "Foreign currency to New Taiwan dollar exchange rate line chart",
@@ -165,7 +149,7 @@ let view = "gold";
 let focus = -1;
 const currencyKey = "tw-gold-price-ccy";
 const savedCcy = readPreference(currencyKey);
-let ccy = Object.hasOwn(CURRENCIES, savedCcy ?? "") ? savedCcy : "USD"; // only currencies with an officially published NT$ rate
+let ccy = FX_CHOICES.includes(savedCcy ?? "") ? savedCcy : "USD";
 const savedLanguage = readPreference(languageKey);
 let language = savedLanguage === "zh" || savedLanguage === "en" ? savedLanguage : /^zh/i.test(navigator.language) ? "zh" : "en";
 let copy;
@@ -231,18 +215,18 @@ function updateQuotes() {
   $("s-pawn").textContent = money(last.pawn);
   const rates = fxRows();
   if (!rates.length) return;
-  const { digits, source } = CURRENCIES[ccy];
+  const { digits } = CURRENCIES[ccy];
   const name = copy.ccyNames[ccy];
   const nameWithCode = copy.currencyWithCode.replace("{name}", name).replace("{code}", ccy);
-  $("fx-heading").textContent = titleOn(copy.fxTitleOn.replace("{ccy}", name).replace("{kind}", copy.rateKind[ccy]), rates.at(-1).t);
+  $("fx-heading").textContent = titleOn(copy.fxTitleOn.replace("{ccy}", name), rates.at(-1).t);
   $("fx-stale").hidden = daysAgo(rates.at(-1).t) === 0;
   $("fx-basis").textContent = copy.fxBasis.replace("{currency}", nameWithCode);
   $("fx-latest").textContent = rates.at(-1).rate.toFixed(digits);
-  $("fx-source").textContent = copy[source];
   $("cv-ccy-name").textContent = nameWithCode;
   const ccyPicker = $("fx-currency");
-  if (ccyPicker.children.length !== snapshot.currencies.length) {
-    ccyPicker.replaceChildren(...snapshot.currencies.map((c) => {
+  const choices = FX_CHOICES.filter((c) => snapshot.fx[c].length);
+  if (ccyPicker.children.length !== choices.length) {
+    ccyPicker.replaceChildren(...choices.map((c) => {
       const button = document.createElement("button");
       button.type = "button";
       button.dataset.ccy = c;
@@ -468,7 +452,7 @@ function createChartView(el, panel, config) {
   return {
     chart,
     render,
-    // each history key (gold, USD, CNY) remembers its own date window
+    // each history key (gold, USD, JPY, …) remembers its own date window
     setRows(nextRows, key) {
       rows = nextRows;
       windows.use(key, rows);
@@ -624,7 +608,7 @@ function setCurrency(next) {
 
 async function main() {
   snapshot = loadSnapshot(await (await fetch(`data/prices.json?t=${Date.now()}`)).json());
-  if (!fxRows().length) ccy = snapshot.currencies[0] ?? ccy;
+  if (!fxRows().length) ccy = FX_CHOICES.find((c) => snapshot.fx[c].length) ?? ccy;
   $("converter").addEventListener("submit", (e) => e.preventDefault());
   $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); convert("twd"); });
   $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); convert("fx"); });

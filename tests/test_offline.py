@@ -8,8 +8,8 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from fetch import (  # noqa: E402
-    FX_URL, PUBLISHED_SNAPSHOT, SOURCE_URL, TAIPEI, TAIFEX_URL,
-    merge, parse, parse_fx, parse_taifex, plan_snapshot,
+    FX_URL, PUBLISHED_SNAPSHOT, REFERENCE_CURRENCIES, REFERENCE_URL, SOURCE_URL, TAIPEI,
+    merge, parse, parse_fx, plan_snapshot,
 )
 
 # 2026-11-28 10:00 Taipei = 1795831200000; second sell point the same day must win
@@ -42,11 +42,16 @@ try:
 except ValueError:
     pass
 
-taifex = [{"Date": f"202611{d:02d}", "USD/NTD": "32.935", "RMB/NTD": "4.949604"} for d in range(1, 11)]
-tx = parse_taifex(taifex)
-assert list(tx) == ["CNY"] and tx["CNY"][0] == {"date": "2026-11-01", "rate": 4.949604}, tx  # no converted currencies
+# Frankfurter quotes foreign units per NT$; the snapshot stores NT$ per foreign unit
+per_twd = {"JPY": 4.878, "EUR": 0.028, "HKD": 0.238, "GBP": 0.0233}
+reference = [{"date": f"2026-11-{d:02d}", "base": "TWD", "quote": c, "rate": per_twd[c]}
+             for d in range(1, 31) for c in REFERENCE_CURRENCIES]
+REFERENCE_BASE = REFERENCE_URL.partition("?")[0]
 
-published = json.dumps({"prices": rows, "fx": {"USD": fx, **tx}}).encode("utf-8")
+ref_fx = {c: [{"date": r["date"], "rate": round(1 / r["rate"], 6)} for r in reference if r["quote"] == c]
+          for c in REFERENCE_CURRENCIES}
+
+published = json.dumps({"prices": rows, "fx": {"USD": fx, **ref_fx}}).encode("utf-8")
 checkout = json.dumps({"prices": rows[:-1]}).encode("utf-8")
 
 
@@ -60,7 +65,7 @@ def serve(snapshot, failing=(FX_URL,)):
             raise OSError(f"{url} unavailable")
         return {PUBLISHED_SNAPSHOT: snapshot, SOURCE_URL: html.encode("utf-8"),
                 FX_URL: json.dumps(cbc).encode("utf-8"),
-                TAIFEX_URL: json.dumps(taifex).encode("utf-8")}[url]
+                REFERENCE_BASE: json.dumps(reference).encode("utf-8")}[url]
     return fetch
 
 
@@ -73,7 +78,7 @@ def expect_error(message, *args, **kwargs):
 
 
 # a code push republishes the live snapshot untouched
-plan = plan_snapshot(checkout, serve(published, failing=(SOURCE_URL, FX_URL, TAIFEX_URL)), now, pages_event="push")
+plan = plan_snapshot(checkout, serve(published, failing=(SOURCE_URL, FX_URL, REFERENCE_BASE)), now, pages_event="push")
 assert plan.publish and plan.content == published and not plan.warnings
 
 # a scheduled run with nothing new deploys nothing; the central bank outage is only a warning
@@ -95,6 +100,7 @@ assert plan.publish and plan.content == published
 # new data on Pages runs is written and deployed
 plan = plan_snapshot(None, serve(checkout), now, pages_event="schedule")
 assert plan.publish and json.loads(plan.content)["prices"] == rows
+assert json.loads(plan.content)["fx"]["JPY"][0] == {"date": "2026-11-01", "rate": round(1 / 4.878, 6)}
 
 # a local run builds on the checkout and never deploys
 plan = plan_snapshot(checkout, serve(None), now)
@@ -108,8 +114,24 @@ expect_error("published snapshot is not valid JSON", checkout, serve(b"<html>"),
 
 # a baseline without "fx" is unchanged when both rate sources are down
 no_fx = json.dumps({"prices": rows}).encode("utf-8")
-plan = plan_snapshot(no_fx, serve(None, failing=(FX_URL, TAIFEX_URL)), now)
+plan = plan_snapshot(no_fx, serve(None, failing=(FX_URL, REFERENCE_BASE)), now)
 assert plan.content is None and len(plan.warnings) == 2
+
+# the bank comes first; only a currency it fails to return uses the fallback
+def bank(ccy, start, end):
+    if ccy == "EUR":
+        raise OSError("bank down for EUR")
+    mid = {"USD": 32.95, "JPY": 0.2047, "HKD": 4.22, "GBP": 43.1}[ccy]
+    result = [{"currencyCode": ccy, "rateType": "即期", "buy": mid - 0.01, "sell": mid + 0.01,
+               "sourceTime": f"2026-11-{d:02d} 00:00:00"} for d in range(1, 31)]
+    return json.dumps({"statusCode": 200, "message": "Success", "result": result}).encode("utf-8")
+
+
+plan = plan_snapshot(no_fx, serve(None, failing=()), now, bank=bank)
+fx_out = json.loads(plan.content)["fx"]
+assert fx_out["JPY"][0] == {"date": "2026-11-01", "rate": 0.2047} and fx_out["USD"][0]["rate"] == 32.95, fx_out["USD"][0]
+assert fx_out["EUR"][0]["rate"] == round(1 / per_twd["EUR"], 6)  # fallback
+assert len(plan.warnings) == 1 and "EUR" in plan.warnings[0], plan.warnings
 
 # an unknown Pages event fails before touching the network
 expect_error("unsupported pages_event", checkout, serve(None), now, pages_event="pull_request")

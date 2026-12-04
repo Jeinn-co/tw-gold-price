@@ -78,7 +78,7 @@ const browserFrames = {
   reducedMotion: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
 };
 
-// Remembers one window per history key (gold, USD, CNY), so each keeps its own range when you switch back to it.
+// Remembers one window per history key (gold, USD, JPY, …), so each keeps its own range when you switch back to it.
 // `draw(range, false)` is an animation frame; `draw(range, true)` is the settled window.
 export function createDateWindow(draw, frames = browserFrames) {
   const selections = new Map();
