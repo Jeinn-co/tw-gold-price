@@ -1,5 +1,5 @@
 // Reads data/prices.json (written by scripts/fetch.py) into chart rows.
-// Each currency is defined once here; fetch.py's FX_RANGE lists the same codes.
+// The page's currencies, in picker order; fetch.py's FX_RANGE must list the same codes (tests/web.test.mjs checks).
 
 export const GOLD_POSTED_AT = "10:00"; // reference prices are posted at 10:00 Taipei time
 
@@ -10,8 +10,6 @@ export const CURRENCIES = {
   HKD: { digits: 4, axisDigits: 3, postedAt: "16:00" },
   GBP: { digits: 3, axisDigits: 2, postedAt: "16:00" },
 };
-
-export const FX_CHOICES = ["USD", "JPY", "EUR", "HKD", "GBP"];
 
 export const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
 

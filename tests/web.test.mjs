@@ -1,4 +1,4 @@
-// Offline checks for the page's pure modules. Run: node --test tests/
+// Offline checks for the page's pure modules. Run: node --test tests/*.test.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -70,6 +70,14 @@ test("the published snapshot loads into rows for every currency it carries", () 
   assert.ok(snapshot.gold.every((row, i, rows) => i === 0 || row.t > rows[i - 1].t));
   for (const code of snapshot.currencies) assert.ok(snapshot.fx[code].every((row) => Number.isFinite(row.t) && row.rate > 0));
   assert.ok(Number.isFinite(snapshot.updatedAt));
+});
+
+test("the page and fetch.py maintain the same currencies", () => {
+  const fetchPy = readFileSync(new URL("../scripts/fetch.py", import.meta.url), "utf8");
+  const range = fetchPy.match(/^FX_RANGE = \{(.*)\}$/m);
+  assert.ok(range, "FX_RANGE not found in scripts/fetch.py");
+  const codes = [...range[1].matchAll(/"([A-Z]{3})"/g)].map((m) => m[1]);
+  assert.deepEqual(codes.toSorted(), Object.keys(CURRENCIES).toSorted());
 });
 
 test("the jewelry estimate is 80% of the sell price, rounded to NT$100", () => {

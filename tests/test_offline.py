@@ -8,8 +8,8 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from fetch import (  # noqa: E402
-    FX_URL, PUBLISHED_SNAPSHOT, REFERENCE_CURRENCIES, REFERENCE_URL, SOURCE_URL, TAIPEI,
-    merge, parse, parse_fx, plan_snapshot,
+    FX_RANGE, PUBLISHED_SNAPSHOT, SOURCE_URL, TAIPEI, RateSource,
+    merge, parse, parse_bank, parse_fx, parse_reference, plan_snapshot, refresh_fx,
 )
 
 # 2026-11-28 10:00 Taipei = 1795831200000; second sell point the same day must win
@@ -33,29 +33,74 @@ try:
 except ValueError:
     pass
 
+# --- exchange-rate parsers: each turns its source's format into NT$ per foreign unit ---
 cbc = [{"日期": f"202611{d:02d}", "NTD_USD": "32.935"} for d in range(1, 31)]
-fx = parse_fx(cbc)
-assert fx[0] == {"date": "2026-11-01", "rate": 32.935}, fx[0]
+assert parse_fx(cbc)[0] == {"date": "2026-11-01", "rate": 32.935}
+
+bank_json = lambda ccy, code=None: json.dumps({"statusCode": 200, "message": "Success", "result": [
+    {"currencyCode": code or ccy, "rateType": "即期", "buy": 0.2027, "sell": 0.2067, "sourceTime": "2026-11-01 00:00:00"}]}).encode()
+assert parse_bank("JPY", bank_json("JPY")) == [{"date": "2026-11-01", "rate": 0.2047}]  # buy/sell midpoint
 try:
-    parse_fx([{"日期": "20261127", "NTD_USD": "3293.5"}] * 30)  # implausible rate
+    parse_bank("JPY", bank_json("JPY", code="USD"))
     raise AssertionError("expected ValueError")
 except ValueError:
     pass
 
-# Frankfurter quotes foreign units per NT$; the snapshot stores NT$ per foreign unit
-per_twd = {"JPY": 4.878, "EUR": 0.028, "HKD": 0.238, "GBP": 0.0233}
-reference = [{"date": f"2026-11-{d:02d}", "base": "TWD", "quote": c, "rate": per_twd[c]}
-             for d in range(1, 31) for c in REFERENCE_CURRENCIES]
-REFERENCE_BASE = REFERENCE_URL.partition("?")[0]
+assert parse_reference([{"date": "2026-11-01", "base": "TWD", "quote": "JPY", "rate": 5}], ("JPY",)) == {
+    "JPY": [{"date": "2026-11-01", "rate": 0.2}]}
+try:
+    parse_reference([{"date": "2026-11-01", "base": "USD", "quote": "JPY", "rate": 150}], ("JPY",))
+    raise AssertionError("expected ValueError")
+except ValueError:
+    pass
 
-ref_fx = {c: [{"date": r["date"], "rate": round(1 / r["rate"], 6)} for r in reference if r["quote"] == c]
-          for c in REFERENCE_CURRENCIES}
 
-published = json.dumps({"prices": rows, "fx": {"USD": fx, **ref_fx}}).encode("utf-8")
+# --- rate-source priority ---
+RATES = {"USD": 32.95, "JPY": 0.2047, "EUR": 35.65, "HKD": 4.209, "GBP": 42.75}
+series = lambda rate: [{"date": f"2026-11-{d:02d}", "rate": rate} for d in range(1, 31)]
+
+
+def source(name, rates, *, replaces=False, down=(), broken=False):
+    """Fake rate source: 30 days at each rate in `rates`; currencies in `down` fail; `broken` fails the whole fetch."""
+    def fetch(currencies, start, end):
+        if broken:
+            raise OSError(f"{name} unreachable")
+        return {c: OSError(f"{name} down") if c in down else series(rates[c]) for c in currencies}
+    return RateSource(name, frozenset(rates), fetch, replaces)
+
+
+bank = lambda **kw: source("bank", RATES, replaces=True, **kw)
+central = lambda **kw: source("central bank", {"USD": 32.9}, **kw)
+reference = lambda **kw: source("Frankfurter", {c: RATES[c] * 1.01 for c in RATES if c != "USD"}, **kw)
+
+# the first source that returns a currency wins; a failed currency falls through to the next one
+fx, warnings = refresh_fx({}, (bank(down={"EUR", "USD"}), central(), reference()), now)
+assert fx["JPY"] == series(0.2047) and fx["USD"] == series(32.9) and fx["EUR"] == series(RATES["EUR"] * 1.01), fx
+assert sorted(w.split("/")[0] for w in warnings) == ["EUR", "USD"], warnings
+
+# the bank returns the whole window, so it replaces old rows; a fallback merges into them
+old = {"JPY": [{"date": "2026-10-15", "rate": 0.21}], "USD": [{"date": "2026-10-15", "rate": 32.1}], "CNY": series(4.9)}
+fx, _ = refresh_fx(old, (bank(down={"USD"}), central(), reference()), now)
+assert fx["JPY"] == series(0.2047) and fx["USD"][0] == {"date": "2026-10-15", "rate": 32.1}, fx["USD"][0]
+assert "CNY" not in fx  # currencies outside FX_RANGE are dropped
+
+# implausible rates are refused like a failure; with no source left the old rows stay
+fx, warnings = refresh_fx(old, (source("bank", {"JPY": 20.47}, replaces=True),), now)
+assert fx["JPY"] == old["JPY"] and any("implausible" in w for w in warnings), warnings
+assert sum("no source returned" in w for w in warnings) == len(FX_RANGE), warnings
+
+# a source that fails outright costs one warning per currency it was asked for
+fx, warnings = refresh_fx({}, (bank(broken=True), central(), reference()), now)
+assert fx["USD"] == series(32.9) and len(warnings) == len(FX_RANGE), warnings
+
+
+# --- snapshot planning ---
+SOURCES = (bank(), central(), reference())
+published = json.dumps({"prices": rows, "fx": {c: series(r) for c, r in RATES.items()}}).encode("utf-8")
 checkout = json.dumps({"prices": rows[:-1]}).encode("utf-8")
 
 
-def serve(snapshot, failing=(FX_URL,)):
+def serve(snapshot, failing=()):
     """Fake network: Pages serves `snapshot` (None = 404); URLs in `failing` are down."""
     def fetch(url):
         url = url.partition("?")[0]
@@ -63,77 +108,64 @@ def serve(snapshot, failing=(FX_URL,)):
             raise HTTPError(url, 404, "not found", None, None)
         if url in failing:
             raise OSError(f"{url} unavailable")
-        return {PUBLISHED_SNAPSHOT: snapshot, SOURCE_URL: html.encode("utf-8"),
-                FX_URL: json.dumps(cbc).encode("utf-8"),
-                REFERENCE_BASE: json.dumps(reference).encode("utf-8")}[url]
+        return {PUBLISHED_SNAPSHOT: snapshot, SOURCE_URL: html.encode("utf-8")}[url]
     return fetch
+
+
+def plan(checkout, fetch, sources=SOURCES, **kwargs):
+    return plan_snapshot(checkout, fetch, now, sources=sources, **kwargs)
 
 
 def expect_error(message, *args, **kwargs):
     try:
-        plan_snapshot(*args, **kwargs)
+        plan(*args, **kwargs)
         raise AssertionError(f"expected ValueError containing {message!r}")
     except ValueError as error:
         assert message in str(error), error
 
 
-# a code push republishes the live snapshot untouched
-plan = plan_snapshot(checkout, serve(published, failing=(SOURCE_URL, FX_URL, REFERENCE_BASE)), now, pages_event="push")
-assert plan.publish and plan.content == published and not plan.warnings
+# a code push republishes the live snapshot untouched, without fetching anything
+result = plan(checkout, serve(published, failing=(SOURCE_URL,)), (bank(broken=True),), pages_event="push")
+assert result.publish and result.content == published and not result.warnings
 
-# a scheduled run with nothing new deploys nothing; the central bank outage is only a warning
-plan = plan_snapshot(checkout, serve(published), now, pages_event="schedule")
-assert not plan.publish and plan.content is None and len(plan.warnings) == 1
+# a scheduled run with nothing new deploys nothing; a bank outage for one currency is only a warning
+result = plan(checkout, serve(published), (bank(down={"EUR"}), central(), source("Frankfurter", {"EUR": RATES["EUR"]})),
+              pages_event="schedule")
+assert not result.publish and result.content is None and len(result.warnings) == 1, result.warnings
 
 # a code push must not fall back to the older checkout snapshot
-expect_error("cannot read published snapshot", checkout, serve(None), now, pages_event="push")
+expect_error("cannot read published snapshot", checkout, serve(None), pages_event="push")
 
 # first deployment: a manual run with bootstrap builds from nothing when Pages has no snapshot
-plan = plan_snapshot(None, serve(None), now, pages_event="workflow_dispatch", bootstrap=True)
-assert plan.publish and len(json.loads(plan.content)["prices"]) == 30
-expect_error("cannot read published snapshot", None, serve(None), now, pages_event="workflow_dispatch")
+result = plan(None, serve(None), pages_event="workflow_dispatch", bootstrap=True)
+assert result.publish and len(json.loads(result.content)["prices"]) == 30
+expect_error("cannot read published snapshot", None, serve(None), pages_event="workflow_dispatch")
 
 # a manual run with nothing new still redeploys the live snapshot
-plan = plan_snapshot(checkout, serve(published), now, pages_event="workflow_dispatch")
-assert plan.publish and plan.content == published
+result = plan(checkout, serve(published), pages_event="workflow_dispatch")
+assert result.publish and result.content == published
 
 # new data on Pages runs is written and deployed
-plan = plan_snapshot(None, serve(checkout), now, pages_event="schedule")
-assert plan.publish and json.loads(plan.content)["prices"] == rows
-assert json.loads(plan.content)["fx"]["JPY"][0] == {"date": "2026-11-01", "rate": round(1 / 4.878, 6)}
+result = plan(None, serve(checkout), pages_event="schedule")
+assert result.publish and json.loads(result.content)["prices"] == rows
+assert json.loads(result.content)["fx"]["JPY"] == series(0.2047)
 
 # a local run builds on the checkout and never deploys
-plan = plan_snapshot(checkout, serve(None), now)
-assert not plan.publish and json.loads(plan.content)["prices"] == rows
-plan = plan_snapshot(published, serve(None), now)
-assert not plan.publish and plan.content is None
+result = plan(checkout, serve(None))
+assert not result.publish and json.loads(result.content)["prices"] == rows
+result = plan(published, serve(None))
+assert not result.publish and result.content is None
 
 # an unreadable baseline stops the update
-expect_error("saved snapshot is not valid JSON", b"<html>", serve(published), now)
-expect_error("published snapshot is not valid JSON", checkout, serve(b"<html>"), now, pages_event="schedule")
+expect_error("saved snapshot is not valid JSON", b"<html>", serve(published))
+expect_error("published snapshot is not valid JSON", checkout, serve(b"<html>"), pages_event="schedule")
 
-# a baseline without "fx" is unchanged when both rate sources are down
+# a baseline without "fx" is unchanged when every rate source is down
 no_fx = json.dumps({"prices": rows}).encode("utf-8")
-plan = plan_snapshot(no_fx, serve(None, failing=(FX_URL, REFERENCE_BASE)), now)
-assert plan.content is None and len(plan.warnings) == 2
-
-# the bank comes first; only a currency it fails to return uses the fallback
-def bank(ccy, start, end):
-    if ccy == "EUR":
-        raise OSError("bank down for EUR")
-    mid = {"USD": 32.95, "JPY": 0.2047, "HKD": 4.22, "GBP": 43.1}[ccy]
-    result = [{"currencyCode": ccy, "rateType": "即期", "buy": mid - 0.01, "sell": mid + 0.01,
-               "sourceTime": f"2026-11-{d:02d} 00:00:00"} for d in range(1, 31)]
-    return json.dumps({"statusCode": 200, "message": "Success", "result": result}).encode("utf-8")
-
-
-plan = plan_snapshot(no_fx, serve(None, failing=()), now, bank=bank)
-fx_out = json.loads(plan.content)["fx"]
-assert fx_out["JPY"][0] == {"date": "2026-11-01", "rate": 0.2047} and fx_out["USD"][0]["rate"] == 32.95, fx_out["USD"][0]
-assert fx_out["EUR"][0]["rate"] == round(1 / per_twd["EUR"], 6)  # fallback
-assert len(plan.warnings) == 1 and "EUR" in plan.warnings[0], plan.warnings
+result = plan(no_fx, serve(None), (bank(broken=True), central(broken=True), reference(broken=True)))
+assert result.content is None and sum("no source returned" in w for w in result.warnings) == len(FX_RANGE)
 
 # an unknown Pages event fails before touching the network
-expect_error("unsupported pages_event", checkout, serve(None), now, pages_event="pull_request")
+expect_error("unsupported pages_event", checkout, serve(None), pages_event="pull_request")
 
 print("ok")

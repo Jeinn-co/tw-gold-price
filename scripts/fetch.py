@@ -1,9 +1,9 @@
 """Fetch Taiwan jewellers' association gold prices (TWD per 錢) and merge into data/prices.json.
 
 Source: goldlegend.com history page, which embeds the last year of daily buy/sell prices.
-Exchange rates (TWD per unit): Taiwan Business Bank's daily spot rates, stored as the buy/sell midpoint.
-Only a currency the bank fails to return falls back: USD to the central bank's interbank closing rate,
-JPY, EUR, HKD and GBP to Frankfurter's blended daily reference rates.
+Exchange rates (TWD per unit) come from rate sources tried in priority order (rate_sources()):
+Taiwan Business Bank's daily spot rates (buy/sell midpoint) first; a currency it fails to return falls back
+to the central bank's interbank closing rate (USD) or Frankfurter's blended reference rates (the others).
 An invalid gold feed or published baseline stops the update before anything is written.
 """
 
@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Callable
+from typing import Callable, Sequence
 from urllib.error import HTTPError
 
 SOURCE_URL = "https://www.goldlegend.com/tw/price/history"
@@ -34,7 +34,7 @@ FX_URL = "https://cpx.cbc.gov.tw/api/OpenData/FTDOpenData_Day"
 REFERENCE_CURRENCIES = ("JPY", "EUR", "HKD", "GBP")
 REFERENCE_URL = "https://api.frankfurter.dev/v2/rates?base=TWD&quotes=" + ",".join(REFERENCE_CURRENCIES)
 # plausible NT$ per one unit; anything outside means the feed changed, so we refuse it
-# the page defines the same currencies in js/snapshot.js CURRENCIES; tests/web.test.mjs checks they match
+# the page lists the same currencies in js/snapshot.js CURRENCIES; tests/web.test.mjs checks the keys match
 FX_RANGE = {"USD": (20, 50), "JPY": (0.05, 0.6), "EUR": (15, 75), "HKD": (1.5, 10), "GBP": (15, 90)}
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
@@ -82,7 +82,7 @@ def checked(ccy: str, rows: list[dict], min_days: int) -> list[dict]:
 
 def parse_fx(records: list[dict]) -> list[dict]:
     """Central bank USD/TWD."""
-    return checked("USD", [{"date": iso(r["日期"]), "rate": float(r["NTD_USD"])} for r in records], 30)
+    return [{"date": iso(r["日期"]), "rate": float(r["NTD_USD"])} for r in records]
 
 
 USER_AGENT = "Mozilla/5.0 (tw-gold-price)"
@@ -139,8 +139,92 @@ def parse_bank(ccy: str, content: bytes) -> list[dict]:
         if r["currencyCode"] != ccy:
             raise ValueError(f"bank returned {r['currencyCode']} for {ccy}")
         rows[r["sourceTime"][:10]] = round((float(r["buy"]) + float(r["sell"])) / 2, 6)
-    return checked(ccy, [{"date": datetime.strptime(d, "%Y-%m-%d").date().isoformat(), "rate": rate}
-                         for d, rate in sorted(rows.items())], 30)
+    return [{"date": datetime.strptime(d, "%Y-%m-%d").date().isoformat(), "rate": rate} for d, rate in sorted(rows.items())]
+
+
+def parse_reference(records: list[dict], currencies: Sequence[str]) -> dict[str, list[dict]]:
+    """Frankfurter quotes foreign units per NT$; flip each rate to NT$ per foreign unit."""
+    if not isinstance(records, list) or any(r["base"] != "TWD" for r in records):
+        raise ValueError("unexpected Frankfurter response")
+    return {ccy: [{"date": datetime.strptime(r["date"], "%Y-%m-%d").date().isoformat(), "rate": round(1 / float(r["rate"]), 6)}
+                  for r in records if r["quote"] == ccy] for ccy in currencies}
+
+
+# One exchange-rate source: fetch(currencies, start, end) returns rows per currency, or an exception for a
+# currency it could not get. A source that returns the whole window replaces the stored history; the others merge.
+FetchRates = Callable[[tuple[str, ...], str, str], dict[str, "list[dict] | Exception"]]
+
+
+@dataclass(frozen=True)
+class RateSource:
+    name: str
+    currencies: frozenset[str]
+    fetch: FetchRates
+    replaces_history: bool = False
+
+
+def bank_source(history: Callable[[str, str, str], bytes] | None = None) -> RateSource:
+    def fetch(currencies: tuple[str, ...], start: str, end: str) -> dict:
+        client = history or bank_client()
+        out: dict[str, list[dict] | Exception] = {}
+        for ccy in currencies:
+            try:
+                out[ccy] = parse_bank(ccy, client(ccy, start, end))
+            except Exception as error:  # noqa: BLE001
+                out[ccy] = error
+        return out
+    return RateSource("bank", frozenset(FX_RANGE), fetch, replaces_history=True)
+
+
+def central_bank_source(fetch_url: Callable[[str], bytes]) -> RateSource:
+    return RateSource("central bank", frozenset({"USD"}),
+                      lambda currencies, start, end: {"USD": parse_fx(json.loads(fetch_url(FX_URL)))})
+
+
+def reference_source(fetch_url: Callable[[str], bytes]) -> RateSource:
+    def fetch(currencies: tuple[str, ...], start: str, end: str) -> dict:
+        return parse_reference(json.loads(fetch_url(f"{REFERENCE_URL}&from={start}&to={end}")), currencies)
+    return RateSource("Frankfurter", frozenset(REFERENCE_CURRENCIES), fetch)
+
+
+def rate_sources(fetch_url: Callable[[str], bytes]) -> tuple[RateSource, ...]:
+    """Production rate sources, highest priority first."""
+    return (bank_source(), central_bank_source(fetch_url), reference_source(fetch_url))
+
+
+def refresh_fx(
+    old: dict, sources: Sequence[RateSource], now: datetime,
+) -> tuple[dict[str, list[dict]], list[str]]:
+    """Each currency in FX_RANGE takes the first source that returns plausible rates for it.
+
+    A failed source only costs a warning; a currency no source returns keeps its previous rates.
+    Currencies no longer in FX_RANGE are dropped.
+    """
+    fx = {ccy: rows for ccy, rows in old.items() if ccy in FX_RANGE}
+    start, end = (now.date() - timedelta(days=KEEP_DAYS)).isoformat(), now.date().isoformat()
+    pending = list(FX_RANGE)
+    warnings = []
+    for source in sources:
+        wanted = tuple(ccy for ccy in pending if ccy in source.currencies)
+        if not wanted:
+            continue
+        try:
+            results = source.fetch(wanted, start, end)
+        except Exception as error:  # noqa: BLE001
+            results = dict.fromkeys(wanted, error)
+        for ccy in wanted:
+            result = results.get(ccy, ValueError("not returned"))
+            try:
+                if isinstance(result, Exception):
+                    raise result
+                rows = checked(ccy, result, 30)
+            except Exception as error:  # noqa: BLE001
+                warnings.append(f"{ccy}/TWD ({source.name}) fetch failed: {error}")
+                continue
+            fx[ccy] = merge([] if source.replaces_history else fx.get(ccy, []), rows, now=now)
+            pending.remove(ccy)
+    warnings += [f"{ccy}/TWD: no source returned rates, keeping previous rates" for ccy in pending]
+    return fx, warnings
 
 
 def merge(old: list[dict], new: list[dict], *, now: datetime | None = None) -> list[dict]:
@@ -201,50 +285,13 @@ def _choose_baseline(
 
 
 def _refresh(
-    baseline: _Baseline, fetch: Callable[[str], bytes], now: datetime,
-    bank: Callable[[str, str, str], bytes] | None,
+    baseline: _Baseline, fetch: Callable[[str], bytes], now: datetime, sources: Sequence[RateSource],
 ) -> tuple[list, dict, tuple[str, ...]]:
-    """Gold must refresh; each exchange-rate source is best effort and keeps its old rates on failure."""
+    """Gold must refresh; exchange rates are best effort and keep their old rows on failure."""
     prices = merge(baseline.prices, parse(fetch(SOURCE_URL).decode("utf-8")), now=now)
     if not prices:
         raise ValueError("no gold prices remain within the retention window")
-
-    fx = {ccy: rows for ccy, rows in baseline.fx.items() if ccy in FX_RANGE}
-    warnings = []
-    start, end = (now.date() - timedelta(days=KEEP_DAYS)).isoformat(), now.date().isoformat()
-    missing = []  # currencies the bank did not return; only these use the fallbacks
-    for ccy in FX_RANGE:
-        try:
-            if bank is None:
-                raise ValueError("no bank client")
-            # the bank returns the whole window, so it replaces any fallback rates kept from earlier runs
-            fx[ccy] = merge([], parse_bank(ccy, bank(ccy, start, end)), now=now)
-        except Exception as error:  # noqa: BLE001
-            if bank is not None:
-                warnings.append(f"{ccy}/TWD (bank) fetch failed, trying fallback: {error}")
-            missing.append(ccy)
-    if "USD" in missing:
-        try:
-            fx["USD"] = merge(fx.get("USD", []), parse_fx(json.loads(fetch(FX_URL))), now=now)
-        except Exception as error:  # noqa: BLE001
-            warnings.append(f"USD/TWD (central bank) fetch failed, keeping previous rates: {error}")
-    fallback = [ccy for ccy in REFERENCE_CURRENCIES if ccy in missing]
-    if not fallback:
-        return prices, fx, tuple(warnings)
-    try:
-        records = json.loads(fetch(f"{REFERENCE_URL}&from={start}&to={end}"))
-        if not isinstance(records, list) or any(r["base"] != "TWD" for r in records):
-            raise ValueError("unexpected Frankfurter response")
-    except Exception as error:  # noqa: BLE001
-        warnings.append(f"Frankfurter fetch failed, keeping previous rates: {error}")
-    else:
-        for ccy in fallback:
-            try:
-                rows = [{"date": datetime.strptime(r["date"], "%Y-%m-%d").date().isoformat(),
-                         "rate": round(1 / float(r["rate"]), 6)} for r in records if r["quote"] == ccy]
-                fx[ccy] = merge(fx.get(ccy, []), checked(ccy, rows, 30), now=now)
-            except (ValueError, TypeError, KeyError, ZeroDivisionError) as error:
-                warnings.append(f"{ccy}/TWD (Frankfurter) fetch failed, keeping previous rates: {error}")
+    fx, warnings = refresh_fx(baseline.fx, sources, now)
     return prices, fx, tuple(warnings)
 
 
@@ -267,9 +314,9 @@ def plan_snapshot(
     fetch: Callable[[str], bytes],
     now: datetime,
     *,
+    sources: Sequence[RateSource],
     pages_event: str | None = None,
     bootstrap: bool = False,
-    bank: Callable[[str, str, str], bytes] | None = None,
 ) -> SnapshotPlan:
     """Decide which snapshot bytes to write and whether Pages should deploy them."""
     if pages_event not in _PAGES_EVENTS:
@@ -278,7 +325,7 @@ def plan_snapshot(
     if pages_event == "push":
         prices, fx, warnings = baseline.prices, baseline.fx, ()
     else:
-        prices, fx, warnings = _refresh(baseline, fetch, now, bank)
+        prices, fx, warnings = _refresh(baseline, fetch, now, sources)
 
     emit, publish = _PUBLISH_RULES[(pages_event, prices != baseline.prices or fx != baseline.fx)]
     if emit is None:
@@ -319,7 +366,7 @@ def main() -> int:
         checkout = path.read_bytes() if path.exists() else None
         plan = plan_snapshot(
             checkout, get, datetime.now(TAIPEI), pages_event=args.pages_event,
-            bootstrap=os.getenv("PAGES_BOOTSTRAP") == "true", bank=bank_client(),
+            sources=rate_sources(get), bootstrap=os.getenv("PAGES_BOOTSTRAP") == "true",
         )
         for warning in plan.warnings:
             print(warning, file=sys.stderr)

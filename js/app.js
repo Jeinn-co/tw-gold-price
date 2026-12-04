@@ -1,5 +1,5 @@
 import { DAY, createDateWindow, describeWindow } from "./date-window.js";
-import { CURRENCIES, FX_CHOICES, loadSnapshot } from "./snapshot.js";
+import { CURRENCIES, loadSnapshot } from "./snapshot.js";
 
 const $ = (id) => document.getElementById(id);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -149,7 +149,7 @@ let view = "gold";
 let focus = -1;
 const currencyKey = "tw-gold-price-ccy";
 const savedCcy = readPreference(currencyKey);
-let ccy = FX_CHOICES.includes(savedCcy ?? "") ? savedCcy : "USD";
+let ccy = Object.hasOwn(CURRENCIES, savedCcy ?? "") ? savedCcy : "USD";
 const savedLanguage = readPreference(languageKey);
 let language = savedLanguage === "zh" || savedLanguage === "en" ? savedLanguage : /^zh/i.test(navigator.language) ? "zh" : "en";
 let copy;
@@ -190,7 +190,7 @@ const fmtShortDate = (t) => shortDateFormat.format(t);
 const money = (n) => priceFormat.format(n);
 
 // the heading names the price date: "today" only when it really is today's price (Taipei time), "yesterday" when
-// today's isn't out yet (no prices on Sundays; the central bank publishes after our 11:30 run), otherwise just the date
+// today's isn't out yet (no gold prices on Sundays; rates for a day may only arrive after that day's runs), otherwise just the date
 function daysAgo(t) {
   const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" });
   return Math.round((Date.parse(ymd.format(Date.now())) - Date.parse(ymd.format(t))) / DAY);
@@ -224,7 +224,7 @@ function updateQuotes() {
   $("fx-latest").textContent = rates.at(-1).rate.toFixed(digits);
   $("cv-ccy-name").textContent = nameWithCode;
   const ccyPicker = $("fx-currency");
-  const choices = FX_CHOICES.filter((c) => snapshot.fx[c].length);
+  const choices = snapshot.currencies;
   if (ccyPicker.children.length !== choices.length) {
     ccyPicker.replaceChildren(...choices.map((c) => {
       const button = document.createElement("button");
@@ -295,11 +295,6 @@ languageToggle.addEventListener("click", () => {
   language = language === "zh" ? "en" : "zh";
   savePreference(languageKey, language);
   applyLanguage();
-fetch("package.json", { cache: "no-cache" }).then(async (response) => {
-  if (!response.ok) return;
-  const { version } = await response.json();
-  $("version").textContent = `v${version}`;
-}).catch(() => {});
 });
 
 function zoomUI() {
@@ -608,7 +603,7 @@ function setCurrency(next) {
 
 async function main() {
   snapshot = loadSnapshot(await (await fetch(`data/prices.json?t=${Date.now()}`)).json());
-  if (!fxRows().length) ccy = FX_CHOICES.find((c) => snapshot.fx[c].length) ?? ccy;
+  if (!fxRows().length) ccy = snapshot.currencies[0] ?? ccy;
   $("converter").addEventListener("submit", (e) => e.preventDefault());
   $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); convert("twd"); });
   $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); convert("fx"); });
