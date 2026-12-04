@@ -6,6 +6,7 @@ const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v
 const chartFontSize = Number.parseFloat(css("font-size"));
 const allRangeButtons = document.querySelectorAll(".range-buttons button");
 const seriesButtons = document.querySelectorAll(".series-buttons button");
+const pawnQuote = $("pawn-quote");
 const themePicker = $("theme-picker");
 const languageToggle = $("language-toggle");
 const chartError = $("chart-error");
@@ -47,6 +48,8 @@ const messages = {
     buy: "參考買進價",
     estimate: "精品估價",
     shortSell: "賣出",
+    sellAverage: "賣出均線",
+    sellAverageLabel: "賣出均線（最近 7 筆賣出價的移動平均）",
     shortBuy: "買進",
     trend: "歷史走勢",
     range: "時間範圍",
@@ -71,6 +74,8 @@ const messages = {
     chartZoomHelp: "按上方期間按鈕，或在圖上按住 Ctrl（Mac 為 ⌘）並捲動滾輪。",
     chartTimelineLabel: "移動日期範圍",
     chartTimelineHelp: "左右滑動，或拖動下方時間軸。拉時間軸兩端可調整範圍長短。",
+    chartSeriesLabel: "顯示或隱藏線條",
+    chartSeriesHelp: "點圖表上方的線名可切換顯示。名稱有刪除線，表示該線目前隱藏。",
     theme: "主題",
     themeAuto: "自動",
     themeLight: "淺色",
@@ -115,6 +120,8 @@ const messages = {
     buy: "Reference buy price",
     estimate: "Jewelry estimate",
     shortSell: "Sell",
+    sellAverage: "Sell average",
+    sellAverageLabel: "Sell average (7-quote moving average)",
     shortBuy: "Buy",
     trend: "Price History",
     range: "Date range",
@@ -139,6 +146,8 @@ const messages = {
     chartZoomHelp: "Choose a period above the chart, or hold Ctrl (⌘ on Mac) and scroll over the chart.",
     chartTimelineLabel: "Move the date range",
     chartTimelineHelp: "Scroll sideways or drag the timeline below. Drag either end to change how much time you see.",
+    chartSeriesLabel: "Show or hide a line",
+    chartSeriesHelp: "Select a line name above the chart to toggle it. A crossed-out name means the line is hidden.",
     theme: "Theme",
     themeAuto: "Auto",
     themeLight: "Light",
@@ -474,17 +483,30 @@ const yAxis = (formatter) => ({ type: "value", scale: true, axisLine: { show: fa
   splitLine: { lineStyle: { color: css("--line") } } });
 
 function goldOption(rows) {
+  const selected = Object.fromEntries(Array.from(seriesButtons, (button) => [
+    button.dataset.series, button.getAttribute("aria-pressed") === "true",
+  ]));
+  const averageSize = 7;
+  const sampleInterval = 7;
+  const sellAverage = rows.slice(averageSize - 1).flatMap((row, start, completeWindows) => {
+    if (start % sampleInterval !== 0 && start !== completeWindows.length - 1) return [];
+    const recent = rows.slice(start, start + averageSize);
+    const total = recent.reduce((sum, quote) => sum + quote.sell, 0);
+    return [[row.t, total / averageSize]];
+  });
   const line = (key, color, width, type = "solid") => ({
     id: key, name: key, type: "line", showSymbol: false, smooth: false,
     lineStyle: { width, color, type }, itemStyle: { color },
     data: rows.map((r) => [r.t, r[key]]),
   });
   return {
-    legend: { show: false },
+    legend: { show: false, selected },
     tooltip: { trigger: "axis", showContent: false, axisPointer: { type: "line", lineStyle: { color: "transparent" } } },
     yAxis: yAxis((v) => v.toLocaleString(copy.locale)),
     series: [
       line("sell", css("--sell"), 2.75),
+      { id: "sellAverage", name: "sellAverage", type: "line", showSymbol: false, smooth: 0.55,
+        lineStyle: { width: 2, color: css("--sell-average") }, data: sellAverage },
       line("buy", css("--buy"), 1.75),
       line("pawn", css("--pawn"), 1.75, [5, 4]),
     ],
@@ -495,7 +517,7 @@ function fxOption(rows) {
   const { digits, axisDigits } = CURRENCIES[ccy];
   return {
     tooltip: { trigger: "axis", confine: true, backgroundColor: css("--paper"), borderColor: css("--line"),
-      extraCssText: "box-shadow:none",
+      extraCssText: "box-shadow:none;border-radius:0",
       textStyle: { color: css("--ink"), fontSize: chartFontSize },
       formatter: ([p]) => `${fmtDate(p.value[0])}<br>NT$ ${p.value[1].toFixed(digits)}` },
     yAxis: yAxis((v) => v.toFixed(axisDigits)),
@@ -562,8 +584,11 @@ function showView(next) {
     t.setAttribute("aria-selected", String(on));
     t.tabIndex = on ? 0 : -1;
   });
-  $("panel-gold").hidden = view !== "gold";
-  $("panel-fx").hidden = view !== "fx";
+  const showGold = view === "gold";
+  $("panel-gold").hidden = !showGold;
+  $("panel-fx").hidden = showGold;
+  $("gold-series-help").hidden = !showGold;
+  $("estimate-note").hidden = !showGold;
 }
 
 const amount = (v) => Number.parseFloat(String(v).replace(/,/g, ""));
@@ -632,6 +657,7 @@ async function main() {
     seriesButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(selected[button.dataset.series]));
     });
+    pawnQuote.hidden = !selected.pawn;
     gold.redraw();
   });
   seriesButtons.forEach((button) => {
