@@ -10,6 +10,11 @@ const pawnQuote = $("pawn-quote");
 const themePicker = $("theme-picker");
 const languageToggle = $("language-toggle");
 const chartError = $("chart-error");
+const sheet = document.querySelector(".sheet");
+function finishLoading() {
+  delete sheet.dataset.state;
+  sheet.removeAttribute("aria-busy");
+}
 
 const messages = {
   zh: {
@@ -74,6 +79,7 @@ const messages = {
     themeDark: "深色",
     languageTarget: "EN",
     languageLabel: "Switch to English",
+    loading: "載入最新牌價與匯率…",
     loadError: "無法載入金價資料，請重新整理頁面。",
   },
   en: {
@@ -138,6 +144,7 @@ const messages = {
     themeDark: "Dark",
     languageTarget: "中文",
     languageLabel: "切換成中文",
+    loading: "Loading latest prices & rates…",
     loadError: "Could not load gold prices. Reload the page to try again.",
   },
 };
@@ -609,6 +616,7 @@ async function main() {
   $("cv-twd").addEventListener("input", (e) => { groupTyped(e.target); converterFrom = "twd"; convert("twd"); });
   $("cv-fx").addEventListener("input", (e) => { groupTyped(e.target); converterFrom = "fx"; convert("fx"); });
   updateQuotes();
+  finishLoading();
 
   gold = createChartView($("chart"), $("panel-gold"), {
     option: goldOption,
@@ -666,6 +674,7 @@ fetch("package.json", { cache: "no-cache" }).then(async (response) => {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && snapshot) updateQuotes(); });
 
 main().catch((error) => {
+  finishLoading();
   gold?.chart.dispose();
   gold = undefined;
   $("chart").hidden = true;

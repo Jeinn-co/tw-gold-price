@@ -201,6 +201,38 @@
       .chart-help { margin-block-start: 32px; padding-block-start: 24px; border-block-start: 1px solid var(--line); }
       :is(.chart-help, .reading, .source) .support-heading { font-size: 1rem; }
       #chart-error:empty { margin: 0; }
+      @keyframes skeleton-shimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+      }
+      .sheet[data-state="loading"] #last-updated,
+      .sheet[data-state="loading"] .quotes dd,
+      .sheet[data-state="loading"] .chart-skeleton {
+        background: linear-gradient(90deg, var(--wash) 25%, var(--line) 50%, var(--wash) 75%) 0 0 / 200% 100%;
+        animation: skeleton-shimmer 1.6s ease-in-out infinite;
+      }
+      .sheet[data-state="loading"] #last-updated {
+        display: inline-block; inline-size: 7.5rem; block-size: 1em; vertical-align: -0.15em;
+        color: transparent; user-select: none;
+      }
+      .sheet[data-state="loading"] .quotes dd {
+        inline-size: min(100%, 7.5ch); min-block-size: 1.1em;
+        color: transparent; user-select: none;
+      }
+      .sheet[data-state="loading"] .quotes dd .quote-unit { visibility: hidden; }
+      .sheet[data-state="loading"] .chart-toolbar { pointer-events: none; opacity: 0.65; }
+      .sheet[data-state="loading"] #chart { display: none; }
+      .chart-skeleton { display: none; }
+      .sheet[data-state="loading"] .chart-skeleton {
+        display: grid; place-items: center;
+        width: 100%; height: clamp(380px, 46vw, 500px);
+        color: var(--muted); font-size: 0.9375rem;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .sheet[data-state="loading"] #last-updated,
+        .sheet[data-state="loading"] .quotes dd,
+        .sheet[data-state="loading"] .chart-skeleton { animation: none; background: var(--wash); }
+      }
 
       @media (max-width: 820px) {
         .fx-overview { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -236,7 +268,7 @@
     </style>
   </head>
   <body>
-    <main class="sheet">
+    <main class="sheet" data-state="loading" aria-busy="true">
       <header class="masthead">
         <div class="masthead-top">
           <div class="title-row">
@@ -341,6 +373,7 @@
           </div>
           <dl id="range-summary" class="range-summary" aria-live="polite"></dl>
           <div id="chart" role="img" data-copy-label="chart" aria-label="黃金參考牌價走勢折線圖"></div>
+          <div class="chart-skeleton" id="chart-loading" role="status" data-copy="loading">載入最新牌價與匯率…</div>
         </div>
         <p class="note chart-caption" data-copy="goldSchedule">週一到週六上午 10:00 公布參考牌價，當天的牌價固定。</p>
       </div>
