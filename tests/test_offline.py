@@ -129,9 +129,14 @@ def expect_error(message, *args, **kwargs):
         assert message in str(error), error
 
 
-# a code push republishes the live snapshot untouched, without fetching anything
+# a code push republishes the live snapshot untouched when all configured currencies exist
 result = plan(checkout, serve(published, failing=(SOURCE_URL,)), (bank(broken=True),), pages_event="push")
 assert result.publish and result.content == published and not result.warnings
+
+# a code push refreshes FX (without touching gold) when the live snapshot is missing a configured currency
+usd_only = json.dumps({"prices": rows, "fx": {"USD": series(RATES["USD"])}}).encode("utf-8")
+result = plan(checkout, serve(usd_only, failing=(SOURCE_URL,)), pages_event="push")
+assert result.publish and json.loads(result.content)["fx"]["JPY"] == series(0.2047) and not result.warnings
 
 # a scheduled run with nothing new deploys nothing; a bank outage for one currency is only a warning
 result = plan(checkout, serve(published), (bank(down={"EUR"}), central(), source("Frankfurter", {"EUR": RATES["EUR"]})),

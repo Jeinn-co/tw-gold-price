@@ -301,11 +301,12 @@ def _refresh(
 
 
 # (Pages event, data changed) -> (which snapshot to emit, deploy to Pages)
-# a code push skips the refresh, so it always arrives here as unchanged
+# a code push skips the refresh unless the live snapshot is missing a configured currency
 _PUBLISH_RULES: dict[tuple[str | None, bool], tuple[str | None, bool]] = {
     (None, False): (None, False),
     (None, True): ("fresh", False),
     ("push", False): ("baseline", True),
+    ("push", True): ("fresh", True),
     ("schedule", False): (None, False),
     ("schedule", True): ("fresh", True),
     ("workflow_dispatch", False): ("baseline", True),
@@ -328,7 +329,11 @@ def plan_snapshot(
         raise ValueError(f"unsupported pages_event: {pages_event!r}")
     baseline = _choose_baseline(checkout, fetch, now, pages_event, bootstrap)
     if pages_event == "push":
-        prices, fx, warnings = baseline.prices, baseline.fx, ()
+        if any(not baseline.fx.get(ccy) for ccy in FX_RANGE):
+            fx, fx_warnings = refresh_fx(baseline.fx, sources, now)
+            prices, warnings = baseline.prices, tuple(fx_warnings)
+        else:
+            prices, fx, warnings = baseline.prices, baseline.fx, ()
     else:
         prices, fx, warnings = _refresh(baseline, fetch, now, sources)
 
