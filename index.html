@@ -86,9 +86,11 @@
       .segmented button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); font-weight: 400; cursor: pointer; white-space: nowrap; }
       .segmented button:hover { background: var(--wash); color: var(--ink); }
       .segmented button[aria-pressed="true"] { background: var(--wash); color: var(--accent); font-weight: 650; }
-      .preferences > button:not(.theme-toggle) { min-height: 44px; min-width: 44px; padding-inline: 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-weight: 400; cursor: pointer; }
-      .preferences > button:not(.theme-toggle):hover { background: var(--wash); border-color: var(--muted); }
-      .theme-toggle { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent); cursor: pointer; }
+      .preferences > button { min-height: 44px; min-width: 44px; padding-inline: 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-weight: 400; cursor: pointer; }
+      .preferences > button:hover { background: var(--wash); border-color: var(--muted); }
+      #language-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; border-radius: 6px; font-size: 16px; font-weight: 500; box-shadow: 0 1px 2px rgb(51 51 51 / .06); }
+      #language-toggle svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+      .preferences > .theme-toggle { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--accent); }
       .theme-toggle svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
       .theme-toggle[aria-checked="false"] .theme-sun, .theme-toggle[aria-checked="true"] .theme-moon { display: none; }
 
@@ -267,7 +269,6 @@
           <div class="preferences">
             <button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" data-copy-label="darkTheme" aria-label="深色主題">
               <svg viewBox="0 0 36 36" aria-hidden="true">
-                <circle cx="18" cy="18" r="17" />
                 <g class="theme-sun" transform="translate(6 6)">
                   <circle cx="12" cy="12" r="4" />
                   <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19" />
@@ -275,7 +276,13 @@
                 <path class="theme-moon" transform="translate(6 6)" d="M20 15a8 8 0 0 1-11-11 8 8 0 1 0 11 11Z" />
               </svg>
             </button>
-            <button type="button" id="language-toggle" lang="en" data-copy="languageTarget" data-copy-label="languageLabel" aria-label="Switch to English">EN</button>
+            <button type="button" id="language-toggle" lang="en" data-copy-label="languageLabel" aria-label="Switch to English">
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.25" />
+                <path d="M1.75 8h12.5M8 1.75c1.8 1.9 2.6 3.9 2.6 6.25S9.8 12.35 8 14.25C6.2 12.35 5.4 10.35 5.4 8S6.2 3.65 8 1.75" />
+              </svg>
+              <span data-copy="languageTarget">EN</span>
+            </button>
           </div>
         </div>
       </header>
