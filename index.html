@@ -86,22 +86,11 @@
       .segmented button { min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); font-weight: 400; cursor: pointer; white-space: nowrap; }
       .segmented button:hover { background: var(--wash); color: var(--ink); }
       .segmented button[aria-pressed="true"] { background: var(--wash); color: var(--accent); font-weight: 650; }
-      .preferences > button { min-height: 44px; min-width: 44px; padding-inline: 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-weight: 400; cursor: pointer; }
-      .preferences > button:hover { background: var(--wash); border-color: var(--muted); }
-      .theme-select { position: relative; }
-      .theme-trigger { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; white-space: nowrap; }
-      .theme-trigger:hover, .theme-trigger[aria-expanded="true"] { background: var(--wash); border-color: var(--muted); }
-      .theme-select svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-      .toolbar-icon { width: 14px; height: 14px; }
-      .toolbar-chev { width: 10px; height: 10px; transition: transform 150ms ease; }
-      .theme-trigger[aria-expanded="true"] .toolbar-chev { transform: rotate(180deg); }
-      .theme-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; min-width: max(100%, 7.5rem); padding: 4px; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 10px 25px -5px rgb(51 51 51 / 0.14), 0 4px 10px -6px rgb(51 51 51 / 0.08); }
-      .theme-menu[hidden] { display: none; }
-      .theme-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0 10px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; white-space: nowrap; }
-      .theme-option:hover { background: var(--wash); }
-      .theme-option[aria-selected="true"] { color: var(--accent); background: var(--wash); font-weight: 500; }
-      .theme-check { width: 12px; height: 12px; visibility: hidden; }
-      .theme-option[aria-selected="true"] .theme-check { visibility: visible; }
+      .preferences > button:not(.theme-toggle) { min-height: 44px; min-width: 44px; padding-inline: 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-weight: 400; cursor: pointer; }
+      .preferences > button:not(.theme-toggle):hover { background: var(--wash); border-color: var(--muted); }
+      .theme-toggle { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent); cursor: pointer; }
+      .theme-toggle svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+      .theme-toggle[aria-checked="false"] .theme-sun, .theme-toggle[aria-checked="true"] .theme-moon { display: none; }
 
       .latest { margin-block: 24px; }
       .latest-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-block-end: 12px; }
@@ -276,32 +265,16 @@
             <span class="version" id="version" translate="no"></span>
           </div>
           <div class="preferences">
-            <div class="theme-select" id="theme-picker">
-              <button type="button" class="theme-trigger" id="theme-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="theme-menu" data-copy-label="theme" aria-label="主題">
-                <svg class="toolbar-icon" viewBox="0 0 16 16" aria-hidden="true">
-                  <circle cx="8" cy="8" r="6.25" />
-                  <path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor" />
-                </svg>
-                <span id="theme-label" data-copy="themeAuto">自動</span>
-                <svg class="toolbar-chev" viewBox="0 0 10 10" aria-hidden="true">
-                  <path d="M2 3.75l3 3 3-3" />
-                </svg>
-              </button>
-              <div class="theme-menu" id="theme-menu" role="listbox" data-copy-label="theme" aria-label="主題" hidden>
-                <button type="button" class="theme-option" role="option" data-theme-value="auto" aria-selected="true">
-                  <span data-copy="themeAuto">自動</span>
-                  <svg class="theme-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.25 6.25l2.5 2.5 5-5.5" /></svg>
-                </button>
-                <button type="button" class="theme-option" role="option" data-theme-value="light" aria-selected="false">
-                  <span data-copy="themeLight">淺色</span>
-                  <svg class="theme-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.25 6.25l2.5 2.5 5-5.5" /></svg>
-                </button>
-                <button type="button" class="theme-option" role="option" data-theme-value="dark" aria-selected="false">
-                  <span data-copy="themeDark">深色</span>
-                  <svg class="theme-check" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.25 6.25l2.5 2.5 5-5.5" /></svg>
-                </button>
-              </div>
-            </div>
+            <button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" data-copy-label="darkTheme" aria-label="深色主題">
+              <svg viewBox="0 0 36 36" aria-hidden="true">
+                <circle cx="18" cy="18" r="17" />
+                <g class="theme-sun" transform="translate(6 6)">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19" />
+                </g>
+                <path class="theme-moon" transform="translate(6 6)" d="M20 15a8 8 0 0 1-11-11 8 8 0 1 0 11 11Z" />
+              </svg>
+            </button>
             <button type="button" id="language-toggle" lang="en" data-copy="languageTarget" data-copy-label="languageLabel" aria-label="Switch to English">EN</button>
           </div>
         </div>

@@ -7,7 +7,6 @@ const chartFontSize = Number.parseFloat(css("font-size"));
 const allRangeButtons = document.querySelectorAll(".range-buttons button");
 const seriesButtons = document.querySelectorAll(".series-buttons button");
 const pawnQuote = $("pawn-quote");
-const themePicker = $("theme-picker");
 const languageToggle = $("language-toggle");
 const chartError = $("chart-error");
 const sheet = document.querySelector(".sheet");
@@ -73,10 +72,7 @@ const messages = {
     chartTimelineHelp: "左右滑動，或拖動下方時間軸。拉時間軸兩端可調整範圍長短。",
     chartSeriesLabel: "顯示或隱藏線條",
     chartSeriesHelp: "點圖表上方的線名可切換顯示。名稱有刪除線，表示該線目前隱藏。",
-    theme: "主題",
-    themeAuto: "自動",
-    themeLight: "淺色",
-    themeDark: "深色",
+    darkTheme: "深色主題",
     languageTarget: "EN",
     languageLabel: "Switch to English",
     loading: "載入最新牌價與匯率…",
@@ -138,10 +134,7 @@ const messages = {
     chartTimelineHelp: "Scroll sideways or drag the timeline below. Drag either end to change how much time you see.",
     chartSeriesLabel: "Show or hide a line",
     chartSeriesHelp: "Select a line name above the chart to toggle it. A crossed-out name means the line is hidden.",
-    theme: "Theme",
-    themeAuto: "Auto",
-    themeLight: "Light",
-    themeDark: "Dark",
+    darkTheme: "Dark theme",
     languageTarget: "中文",
     languageLabel: "切換成中文",
     loading: "Loading latest prices & rates…",
@@ -250,55 +243,21 @@ function updateQuotes() {
   convert(converterFrom);
 }
 
-const THEME_COPY = { auto: "themeAuto", light: "themeLight", dark: "themeDark" };
-const themeTrigger = $("theme-trigger");
-const themeLabel = $("theme-label");
-const themeMenu = $("theme-menu");
-const themeOptions = [...themeMenu.querySelectorAll(".theme-option")];
-
-function setThemeMenuOpen(open) {
-  themeMenu.hidden = !open;
-  themeTrigger.setAttribute("aria-expanded", String(open));
-}
+const themeToggle = $("theme-toggle");
 
 function updateTheme() {
   applyTheme();
-  const key = THEME_COPY[theme] || "themeAuto";
-  themeLabel.dataset.copy = key;
-  if (copy) themeLabel.textContent = copy[key];
-  themeOptions.forEach((opt) => { opt.setAttribute("aria-selected", String(opt.dataset.themeValue === theme)); });
+  const dark = theme === "dark";
+  themeToggle.setAttribute("aria-checked", String(dark));
   renderCharts();
 }
 
-themeTrigger.addEventListener("click", () => { setThemeMenuOpen(themeMenu.hidden); });
-themeOptions.forEach((opt) => {
-  opt.addEventListener("click", () => {
-    theme = opt.dataset.themeValue;
-    savePreference(themeKey, theme);
-    updateTheme();
-    setThemeMenuOpen(false);
-    themeTrigger.focus();
-  });
-});
-themePicker.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !themeMenu.hidden) {
-    setThemeMenuOpen(false);
-    themeTrigger.focus();
-    return;
-  }
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  event.preventDefault();
-  if (themeMenu.hidden) setThemeMenuOpen(true);
-  const cur = themeOptions.indexOf(document.activeElement);
-  const step = event.key === "ArrowDown" ? 1 : -1;
-  const base = cur === -1 ? Math.max(0, themeOptions.findIndex((o) => o.dataset.themeValue === theme)) : cur;
-  themeOptions[(base + step + themeOptions.length) % themeOptions.length].focus();
-});
-document.addEventListener("pointerdown", (event) => {
-  if (!themeMenu.hidden && !themePicker.contains(event.target)) setThemeMenuOpen(false);
+themeToggle.addEventListener("click", () => {
+  theme = theme === "dark" ? "light" : "dark";
+  savePreference(themeKey, theme);
+  updateTheme();
 });
 updateTheme();
-darkMode.addEventListener("change", () => { if (theme === "auto") updateTheme(); });
 languageToggle.addEventListener("click", () => {
   language = language === "zh" ? "en" : "zh";
   savePreference(languageKey, language);
