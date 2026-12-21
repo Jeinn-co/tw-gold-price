@@ -12,12 +12,13 @@ export const CURRENCIES = {
 };
 
 export const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
+export const recoveryOf = (buy) => Math.round(buy * 0.97);
 
 const taipei = (date, time) => Date.parse(`${date}T${time}:00+08:00`);
 
-// { gold: [{t, sell, buy, pawn}], fx: {USD: [{t, rate}], …}, currencies: codes that have rates, updatedAt }
+// { gold: [{t, sell, buy, recovery, pawn}], fx: {USD: [{t, rate}], …}, currencies: codes that have rates, updatedAt }
 export function loadSnapshot(data) {
-  const gold = data.prices.map((p) => ({ t: taipei(p.date, GOLD_POSTED_AT), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell) }));
+  const gold = data.prices.map((p) => ({ t: taipei(p.date, GOLD_POSTED_AT), sell: p.sell, buy: p.buy, recovery: recoveryOf(p.buy), pawn: pawnOf(p.sell) }));
   const fx = {};
   for (const [code, { postedAt }] of Object.entries(CURRENCIES)) {
     fx[code] = (data.fx?.[code] ?? []).map((r) => ({ t: taipei(r.date, postedAt), rate: r.rate }));

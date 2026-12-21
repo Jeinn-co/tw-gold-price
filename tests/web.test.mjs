@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DAY, createDateWindow, describeWindow, panWindow, recentWindow, zoomWindow } from "../js/date-window.js";
-import { CURRENCIES, loadSnapshot, pawnOf } from "../js/snapshot.js";
+import { CURRENCIES, loadSnapshot, pawnOf, recoveryOf } from "../js/snapshot.js";
 
 const days = (n) => Array.from({ length: n }, (_, i) => ({ t: i * DAY, value: 100 + i }));
 const value = (row) => row.value;
@@ -67,6 +67,7 @@ test("the published snapshot loads into rows for every currency it carries", () 
   const snapshot = loadSnapshot(raw);
   assert.equal(snapshot.gold.length, raw.prices.length);
   assert.equal(snapshot.gold[0].pawn, pawnOf(raw.prices[0].sell));
+  assert.equal(snapshot.gold[0].recovery, recoveryOf(raw.prices[0].buy));
   assert.ok(snapshot.gold.every((row, i, rows) => i === 0 || row.t > rows[i - 1].t));
   for (const code of snapshot.currencies) assert.ok(snapshot.fx[code].every((row) => Number.isFinite(row.t) && row.rate > 0));
   assert.ok(Number.isFinite(snapshot.updatedAt));
@@ -82,4 +83,8 @@ test("the page and fetch.py maintain the same currencies", () => {
 
 test("the jewelry estimate is 80% of the sell price, rounded to NT$100", () => {
   assert.equal(pawnOf(14740), 11800);
+});
+
+test("the estimated resale price is 97% of the buy price, rounded to NT$1", () => {
+  assert.equal(recoveryOf(14330), 13900);
 });
