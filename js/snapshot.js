@@ -12,7 +12,7 @@ export const CURRENCIES = {
 };
 
 export const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
-export const recoveryOf = (buy) => Math.round(buy * 0.97);
+export const recoveryOf = (buy) => Math.round((buy * 0.97) / 100) * 100;
 
 const taipei = (date, time) => Date.parse(`${date}T${time}:00+08:00`);
 
