@@ -460,7 +460,7 @@ function goldOption(rows) {
       { id: "sellAverage", name: "sellAverage", type: "line", showSymbol: false, smooth: 0.55,
         lineStyle: { width: 2, color: css("--sell-average") }, data: sellAverage },
       line("buy", css("--buy"), 1.75),
-      line("recovery", css("--recovery"), 1.75, [2, 3]),
+      line("recovery", css("--recovery"), 1.75, [5, 4]),
       line("pawn", css("--pawn"), 1.75, [5, 4]),
     ],
   };
@@ -510,7 +510,7 @@ function setFocus(i) {
         markLine: { symbol: "none", silent: true, animation: false, lineStyle: { color: css("--muted"), width: 1, opacity: 0.55, type: [3, 3] },
           label: { formatter: fmtDate(r.t), color: css("--muted"), fontSize: chartFontSize, backgroundColor: css("--paper"), padding: [2, 4] },
           data: [{ xAxis: r.t }] } },
-      { id: "buy", markPoint: callout(r.buy, css("--buy"), 0) },
+      { id: "buy", markPoint: callout(r.buy, css("--buy"), recoveryQuote.hidden ? offset : 0) },
       { id: "recovery", markPoint: callout(r.recovery, css("--recovery"), offset) },
       { id: "pawn", markPoint: callout(r.pawn, css("--pawn"), 0) },
     ],

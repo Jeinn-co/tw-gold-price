@@ -113,8 +113,7 @@
       #pawn-quote { --key: var(--pawn); }
       .quotes dt { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9375rem; font-weight: 550; line-height: 1.4; }
       .quotes dt::before { content: ""; flex: none; inline-size: 12px; border-block-start: 2px solid var(--key); }
-      #recovery-quote dt::before { border-block-start-style: dotted; }
-      #pawn-quote dt::before { border-block-start-style: dashed; }
+      #recovery-quote dt::before, #pawn-quote dt::before { border-block-start-style: dashed; }
       .quotes dd { display: flex; flex-wrap: wrap; align-items: baseline; align-self: end; gap: 4px 6px; margin: 0;
         color: var(--ink-bold); font-size: 2rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; font-variant-numeric: lining-nums tabular-nums; }
       .quotes > div:first-child dd { color: var(--ink); font-size: 3.25rem; font-weight: 650; letter-spacing: -0.035em; }
@@ -144,7 +143,7 @@
       [data-series="sell"] .series-key { border-color: var(--sell); }
       [data-series="sellAverage"] .series-key { border-color: var(--sell-average); }
       [data-series="buy"] .series-key { border-color: var(--buy); }
-      [data-series="recovery"] .series-key { border-color: var(--recovery); border-top-style: dotted; }
+      [data-series="recovery"] .series-key { border-color: var(--recovery); border-top-style: dashed; }
       [data-series="pawn"] .series-key { border-color: var(--pawn); border-top-style: dashed; }
 
       #chart, #fx-chart { width: 100%; height: clamp(380px, 46vw, 500px); }
@@ -327,7 +326,7 @@
               <dt data-copy="buy">參考買進價</dt>
               <dd><span class="quote-unit">NT$</span> <span id="s-buy">–</span></dd>
             </div>
-            <div id="recovery-quote">
+            <div id="recovery-quote" hidden>
               <dt data-copy="recovery">回收價</dt>
               <dd><span class="quote-unit">NT$</span> <span id="s-recovery">–</span></dd>
             </div>
@@ -349,7 +348,7 @@
               <button type="button" data-series="buy" aria-pressed="true" disabled>
                 <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="shortBuy">買進</span>
               </button>
-              <button type="button" data-series="recovery" aria-pressed="true" aria-controls="recovery-quote chart" disabled>
+              <button type="button" class="optional-series" data-series="recovery" aria-pressed="false" aria-controls="recovery-quote chart" disabled>
                 <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="recovery">回收價</span>
               </button>
               <button type="button" class="optional-series" data-series="pawn" aria-pressed="false" aria-controls="pawn-quote chart" disabled>
