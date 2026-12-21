@@ -101,19 +101,22 @@
       .quote-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
       .quotes {
         display: grid;
-        grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
         margin: 0;
       }
-      .quotes:has(#recovery-quote:not([hidden])):has(#pawn-quote:not([hidden])) { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+      .gold-quotes {
+        grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+        grid-template-areas: "sell buy recovery pawn";
+      }
       .quotes > div { display: grid; grid-template-rows: auto 1fr; gap: 8px; min-inline-size: 0; padding: 16px 20px; background: var(--surface); }
       .quotes > div[hidden] { display: none; }
       .quotes > div:first-child { --key: var(--sell); background: color-mix(in srgb, var(--surface), var(--key) 6%); }
       .quotes > div:nth-child(2) { --key: var(--buy); }
-      #recovery-quote { --key: var(--recovery); }
-      #pawn-quote { --key: var(--pawn); }
+      .gold-quotes > div:first-child { grid-area: sell; }
+      .gold-quotes > div:nth-child(2) { grid-area: buy; }
+      #recovery-quote { --key: var(--recovery); grid-area: recovery; }
+      #pawn-quote { --key: var(--pawn); grid-area: pawn; }
       .quotes dt { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9375rem; font-weight: 550; line-height: 1.4; }
       .quotes dt::before { content: ""; flex: none; inline-size: 12px; border-block-start: 2px solid var(--key); }
-      #recovery-quote dt::before, #pawn-quote dt::before { border-block-start-style: dashed; }
       .quotes dd { display: flex; flex-wrap: wrap; align-items: baseline; align-self: end; gap: 4px 6px; margin: 0;
         color: var(--ink-bold); font-size: 2rem; font-weight: 600; line-height: 1.1; letter-spacing: -0.025em; font-variant-numeric: lining-nums tabular-nums; }
       .quotes > div:first-child dd { color: var(--ink); font-size: 3.25rem; font-weight: 650; letter-spacing: -0.035em; }
@@ -143,8 +146,8 @@
       [data-series="sell"] .series-key { border-color: var(--sell); }
       [data-series="sellAverage"] .series-key { border-color: var(--sell-average); }
       [data-series="buy"] .series-key { border-color: var(--buy); }
-      [data-series="recovery"] .series-key { border-color: var(--recovery); border-top-style: dashed; }
-      [data-series="pawn"] .series-key { border-color: var(--pawn); border-top-style: dashed; }
+      [data-series="recovery"] .series-key { border-color: var(--recovery); }
+      [data-series="pawn"] .series-key { border-color: var(--pawn); }
 
       #chart, #fx-chart { width: 100%; height: clamp(380px, 46vw, 500px); }
       .stale { color: var(--accent); font-weight: 500; }
@@ -232,7 +235,7 @@
 
       @media (max-width: 820px) {
         .fx-overview { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-        .quotes:has(#recovery-quote:not([hidden])):has(#pawn-quote:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .gold-quotes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "sell buy" "recovery pawn"; }
       }
 
       @media (max-width: 760px) {
@@ -245,9 +248,8 @@
         .masthead { padding-block-end: 12px; }
         h1 { font-size: 1.75rem; }
         .latest, .fx-overview { margin-block: 16px 20px; }
-        .quotes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .gold-quotes { grid-template-areas: "sell sell" "buy recovery" "pawn ."; }
         .quotes > div { padding: 12px; }
-        .quotes > div:first-child { grid-column: 1 / -1; }
         .quotes dd { font-size: 1.625rem; }
         .quotes > div:first-child dd { font-size: 2.625rem; }
         .converter { padding-inline: 12px; }
@@ -317,7 +319,7 @@
               <span data-copy="unit">每台錢（3.75 公克）</span>
             </div>
           </div>
-          <dl class="quotes">
+          <dl class="quotes gold-quotes">
             <div>
               <dt data-copy="sell">參考賣出價</dt>
               <dd><span class="quote-unit">NT$</span> <span id="s-sell">–</span></dd>

@@ -446,9 +446,9 @@ function goldOption(rows) {
     const total = recent.reduce((sum, quote) => sum + quote.sell, 0);
     return [[row.t, total / averageSize]];
   });
-  const line = (key, color, width, type = "solid") => ({
+  const line = (key, color, width) => ({
     id: key, name: key, type: "line", showSymbol: false, smooth: false,
-    lineStyle: { width, color, type }, itemStyle: { color },
+    lineStyle: { width, color, type: "solid" }, itemStyle: { color },
     data: rows.map((r) => [r.t, r[key]]),
   });
   return {
@@ -460,8 +460,8 @@ function goldOption(rows) {
       { id: "sellAverage", name: "sellAverage", type: "line", showSymbol: false, smooth: 0.55,
         lineStyle: { width: 2, color: css("--sell-average") }, data: sellAverage },
       line("buy", css("--buy"), 1.75),
-      line("recovery", css("--recovery"), 1.75, [5, 4]),
-      line("pawn", css("--pawn"), 1.75, [5, 4]),
+      line("recovery", css("--recovery"), 1.75),
+      line("pawn", css("--pawn"), 1.75),
     ],
   };
 }
