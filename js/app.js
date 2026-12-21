@@ -6,6 +6,7 @@ const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v
 const chartFontSize = Number.parseFloat(css("font-size"));
 const allRangeButtons = document.querySelectorAll(".range-buttons button");
 const seriesButtons = document.querySelectorAll(".series-buttons button");
+const recoveryQuote = $("recovery-quote");
 const pawnQuote = $("pawn-quote");
 const languageToggle = $("language-toggle");
 const chartError = $("chart-error");
@@ -30,7 +31,7 @@ const messages = {
     fxNotesHeading: "關於匯率",
     fxScope: "匯率資料僅供參考，不是絕對的。",
     fxBankRates: "實際換匯請以銀行當下的牌告為準。",
-    description: "黃金參考牌價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。",
+    description: "黃金參考牌價、回收價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。",
     asOf: "資料日期",
     refOwn: "金價來源",
     sourceLink: "黃金價格資訊站",
@@ -42,6 +43,7 @@ const messages = {
     unit: "每台錢（3.75 公克）",
     sell: "參考賣出價",
     buy: "參考買進價",
+    recovery: "回收價",
     estimate: "精品估價",
     shortSell: "賣出",
     sellAverage: "賣出均線",
@@ -59,8 +61,9 @@ const messages = {
     series: "顯示的價格",
     chart: "黃金參考牌價走勢折線圖",
     goldSchedule: "週一到週六上午 10:00 公布參考牌價，當天的牌價固定。",
-    estimateHeading: "精品估價怎麼算？",
-    formula: "用參考賣出價乘以 0.8，再四捨五入到百位。",
+    estimateHeading: "回收價與精品估價怎麼算？",
+    recoveryFormula: "回收價以參考買進價 × 97% 估算，四捨五入到元（14,330 元 → 13,900 元）。",
+    formula: "精品估價以參考賣出價乘以 0.8，再四捨五入到百位。",
     formulaExample: "例如，賣出價 14,740 元，估價為 11,800 元。",
     formulaNote: "實際金額依店家檢驗的黃金成色與利率而定。",
     chartHelpHeading: "圖表怎麼用？",
@@ -92,7 +95,7 @@ const messages = {
     fxNotesHeading: "About the rates",
     fxScope: "Exchange rates are for reference only and may not be exact.",
     fxBankRates: "For an actual exchange, use your bank’s current rate.",
-    description: "Daily gold reference prices (sell and buy) compiled by a third-party site, jewelry estimates at 80% of the sell price, and US dollar, yen, euro, Hong Kong dollar and pound rates against the New Taiwan dollar.",
+    description: "Daily gold reference prices (sell and buy) compiled by a third-party site, estimated resale prices at 97% of the buy price, jewelry estimates at 80% of the sell price, and US dollar, yen, euro, Hong Kong dollar and pound rates against the New Taiwan dollar.",
     asOf: "As of",
     refOwn: "Gold price source",
     sourceLink: "GoldLegend",
@@ -104,6 +107,7 @@ const messages = {
     unit: "Per Taiwanese mace (3.75 g)",
     sell: "Reference sell price",
     buy: "Reference buy price",
+    recovery: "Resale price",
     estimate: "Jewelry estimate",
     shortSell: "Sell",
     sellAverage: "Sell average",
@@ -121,8 +125,9 @@ const messages = {
     series: "Prices shown",
     chart: "Gold price history line chart",
     goldSchedule: "Gold reference prices are posted at 10:00, Monday through Saturday, and stay fixed throughout the day.",
-    estimateHeading: "How the jewelry estimate works",
-    formula: "Multiply the reference sell price by 0.8 and round to the nearest NT$100.",
+    estimateHeading: "How resale prices and jewelry estimates are calculated",
+    recoveryFormula: "Estimated resale price is 97% of the reference buy price, rounded to the nearest NT$1 (NT$14,330 → NT$13,900).",
+    formula: "For jewelry estimates, multiply the reference sell price by 0.8 and round to the nearest NT$100.",
     formulaExample: "For example, a sell price of NT$14,740 gives an estimate of NT$11,800.",
     formulaNote: "The amount a dealer offers depends on the gold’s purity and the dealer’s interest rate.",
     chartHelpHeading: "Using the chart",
@@ -213,6 +218,7 @@ function updateQuotes() {
   $("gold-stale").hidden = daysAgo(last.t) === 0;
   $("s-sell").textContent = money(last.sell);
   $("s-buy").textContent = money(last.buy);
+  $("s-recovery").textContent = money(last.recovery);
   $("s-pawn").textContent = money(last.pawn);
   const rates = fxRows();
   if (!rates.length) return;
@@ -454,6 +460,7 @@ function goldOption(rows) {
       { id: "sellAverage", name: "sellAverage", type: "line", showSymbol: false, smooth: 0.55,
         lineStyle: { width: 2, color: css("--sell-average") }, data: sellAverage },
       line("buy", css("--buy"), 1.75),
+      line("recovery", css("--recovery"), 1.75, [2, 3]),
       line("pawn", css("--pawn"), 1.75, [5, 4]),
     ],
   };
@@ -479,7 +486,7 @@ function nearest(t) {
   return best;
 }
 
-// three callouts share one vertical guide line; flip them left near the right edge so they stay inside the chart
+// Callouts share one vertical guide line; flip them left near the right edge so they stay inside the chart.
 function setFocus(i) {
   const r = goldRows()[i];
   if (i === focus || !r || !gold) return;
@@ -503,7 +510,8 @@ function setFocus(i) {
         markLine: { symbol: "none", silent: true, animation: false, lineStyle: { color: css("--muted"), width: 1, opacity: 0.55, type: [3, 3] },
           label: { formatter: fmtDate(r.t), color: css("--muted"), fontSize: chartFontSize, backgroundColor: css("--paper"), padding: [2, 4] },
           data: [{ xAxis: r.t }] } },
-      { id: "buy", markPoint: callout(r.buy, css("--buy"), offset) },
+      { id: "buy", markPoint: callout(r.buy, css("--buy"), 0) },
+      { id: "recovery", markPoint: callout(r.recovery, css("--recovery"), offset) },
       { id: "pawn", markPoint: callout(r.pawn, css("--pawn"), 0) },
     ],
   });
@@ -513,7 +521,7 @@ function setFocus(i) {
 function clearFocus() {
   focus = -1;
   const none = { data: [] };
-  gold?.chart.setOption({ series: [{ id: "sell", markPoint: none, markLine: none }, { id: "buy", markPoint: none }, { id: "pawn", markPoint: none }] });
+  gold?.chart.setOption({ series: [{ id: "sell", markPoint: none, markLine: none }, { id: "buy", markPoint: none }, { id: "recovery", markPoint: none }, { id: "pawn", markPoint: none }] });
 }
 
 function refreshFocus() {
@@ -604,6 +612,7 @@ async function main() {
     seriesButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(selected[button.dataset.series]));
     });
+    recoveryQuote.hidden = !selected.recovery;
     pawnQuote.hidden = !selected.pawn;
     gold.redraw();
   });
