@@ -19,9 +19,9 @@ function finishLoading() {
 const messages = {
   zh: {
     locale: "zh-Hant-TW",
-    title: "金價與匯率走勢", tabGold: "黃金參考牌價", tabFx: "外幣匯率", views: "圖表", goldTitle: "黃金參考牌價", goldTitleOn: "{when}{date} 黃金參考牌價", fxTitleOn: "{when}{date} {ccy}匯率", today: "今日 ", yesterday: "昨日 ", earlier: "", notUpdated: "今日未更新", lastUpdated: "最後更新", ccyLabel: "幣別", markHigh: "高", markLow: "低", amountHint: "輸入金額",
+    title: "金價與匯率走勢", tabGold: "黃金參考牌價", tabIntl: "國際金價", tabFx: "外幣匯率", views: "圖表", goldTitle: "黃金參考牌價", goldTitleOn: "{when}{date} 黃金參考牌價", intlTitle: "國際金價", intlTitleOn: "{when}{date} 國際金價", fxTitleOn: "{when}{date} {ccy}匯率", today: "今日 ", yesterday: "昨日 ", earlier: "", notUpdated: "今日未更新", lastUpdated: "最後更新", ccyLabel: "幣別", markHigh: "高", markLow: "低", amountHint: "輸入金額",
     schedule: "每天 10:15、17:15 檢查新資料（台北時間）",
-    rangePeriod: "賣出價區間", fxRangePeriod: "匯率區間", rangeHigh: "最高", rangeLow: "最低", rangeChange: "區間漲跌", rangeDays: "{n} 天",
+    rangePeriod: "賣出價區間", intlRangePeriod: "國際金價區間", fxRangePeriod: "匯率區間", rangeHigh: "最高", rangeLow: "最低", rangeChange: "區間漲跌", rangeDays: "{n} 天",
     converterHeading: "匯率試算",
     cvNote: "任一欄都可輸入金額，另一欄會以最新參考匯率試算。",
     ccyNames: { USD: "美元", JPY: "日圓", EUR: "歐元", HKD: "港幣", GBP: "英鎊" },
@@ -61,6 +61,11 @@ const messages = {
     series: "顯示的價格",
     chart: "黃金參考牌價走勢折線圖",
     goldSchedule: "週一到週六上午 10:00 公布參考牌價，當天的牌價固定。",
+    intlUnit: "每盎司（31.1035 公克）",
+    intlPrice: "COMEX 黃金期貨收盤價",
+    intlTwdQian: "折合每台錢（理論現貨）",
+    intlChart: "國際金價走勢折線圖",
+    intlSchedule: "來源為 COMEX 黃金期貨（GC=F）每日收盤價；折合台幣依最新美元匯率換算，不含台灣銀樓工資與價差。",
     estimateHeading: "回收價與精品估價怎麼算？",
     recoveryFormula: "回收價以參考買進價 × 97% 估算，四捨五入到百位（14,360 元 → 13,900 元）。",
     formula: "精品估價以參考賣出價乘以 0.8，再四捨五入到百位。",
@@ -83,9 +88,9 @@ const messages = {
   },
   en: {
     locale: "en-US",
-    title: "Gold & Exchange Rate Trends", tabGold: "Gold reference prices", tabFx: "Exchange rates", views: "Charts", goldTitle: "Gold reference prices", goldTitleOn: "Gold reference prices {when}{date}", fxTitleOn: "{ccy} rate {when}{date}", today: "today, ", yesterday: "yesterday, ", earlier: "on ", notUpdated: "Not updated today", lastUpdated: "Last updated", ccyLabel: "Currency", markHigh: "High", markLow: "Low", amountHint: "Amount",
+    title: "Gold & Exchange Rate Trends", tabGold: "Gold reference prices", tabIntl: "International gold", tabFx: "Exchange rates", views: "Charts", goldTitle: "Gold reference prices", goldTitleOn: "Gold reference prices {when}{date}", intlTitle: "International gold", intlTitleOn: "International gold {when}{date}", fxTitleOn: "{ccy} rate {when}{date}", today: "today, ", yesterday: "yesterday, ", earlier: "on ", notUpdated: "Not updated today", lastUpdated: "Last updated", ccyLabel: "Currency", markHigh: "High", markLow: "Low", amountHint: "Amount",
     schedule: "New data is checked daily at 10:15 and 17:15 Taipei time",
-    rangePeriod: "Sell price over this period", fxRangePeriod: "Rate over this period", rangeHigh: "High", rangeLow: "Low", rangeChange: "Change", rangeDays: "{n} days",
+    rangePeriod: "Sell price over this period", intlRangePeriod: "International gold over this period", fxRangePeriod: "Rate over this period", rangeHigh: "High", rangeLow: "Low", rangeChange: "Change", rangeDays: "{n} days",
     converterHeading: "Currency converter",
     cvNote: "Enter an amount on either side for an estimate using the latest reference rate.",
     ccyNames: { USD: "US dollar", JPY: "Japanese yen", EUR: "Euro", HKD: "Hong Kong dollar", GBP: "British pound" },
@@ -125,6 +130,11 @@ const messages = {
     series: "Prices shown",
     chart: "Gold price history line chart",
     goldSchedule: "Gold reference prices are posted at 10:00, Monday through Saturday, and stay fixed throughout the day.",
+    intlUnit: "Per troy ounce (31.1035 g)",
+    intlPrice: "COMEX gold futures close",
+    intlTwdQian: "Approx. per Taiwanese mace",
+    intlChart: "International gold price history line chart",
+    intlSchedule: "Daily close from COMEX gold futures (GC=F). TWD conversion uses the latest USD/TWD rate and excludes local jeweller premiums.",
     estimateHeading: "How resale prices and jewelry estimates are calculated",
     recoveryFormula: "Estimated resale price is 97% of the reference buy price, rounded to the nearest NT$100 (NT$14,360 → NT$13,900).",
     formula: "For jewelry estimates, multiply the reference sell price by 0.8 and round to the nearest NT$100.",
@@ -149,6 +159,7 @@ const messages = {
 
 let snapshot; // loadSnapshot() result once data/prices.json has arrived
 let gold; // ChartView of the gold prices
+let intl; // ChartView of international gold (USD/oz), only when the snapshot has any
 let fx; // ChartView of the exchange rates, only when the snapshot has any
 let view = "gold";
 let focus = -1;
@@ -165,7 +176,10 @@ let priceFormat;
 const yearFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric" });
 const yearOf = (t) => yearFormat.format(t);
 const goldRows = () => snapshot?.gold ?? [];
+const intlRows = () => snapshot?.intl ?? [];
 const fxRows = () => snapshot?.fx[ccy] ?? [];
+const TROY_OUNCE_GRAMS = 31.1034768;
+const MACE_GRAMS = 3.75;
 
 function applyLanguage() {
   copy = messages[language];
@@ -185,9 +199,10 @@ function applyLanguage() {
   renderCharts();
 }
 
-// language and theme change every label and colour, so both charts are drawn again
+// language and theme change every label and colour, so all charts are drawn again
 function renderCharts() {
   gold?.render();
+  intl?.render();
   fx?.render();
 }
 
@@ -220,6 +235,17 @@ function updateQuotes() {
   $("s-buy").textContent = money(last.buy);
   $("s-recovery").textContent = money(last.recovery);
   $("s-pawn").textContent = money(last.pawn);
+  const intlLast = intlRows().at(-1);
+  if (intlLast) {
+    $("intl-heading").textContent = titleOn(copy.intlTitleOn, intlLast.t);
+    $("intl-stale").hidden = daysAgo(intlLast.t) === 0;
+    $("intl-latest").textContent = intlLast.price.toLocaleString(copy.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const usdRate = snapshot.fx.USD?.at(-1)?.rate;
+    $("intl-twd-quote").hidden = !usdRate;
+    if (usdRate) {
+      $("intl-twd-qian").textContent = money(Math.round((intlLast.price * usdRate / TROY_OUNCE_GRAMS) * MACE_GRAMS));
+    }
+  }
   const rates = fxRows();
   if (!rates.length) return;
   const { digits } = CURRENCIES[ccy];
@@ -466,6 +492,18 @@ function goldOption(rows) {
   };
 }
 
+function intlOption(rows) {
+  return {
+    tooltip: { trigger: "axis", confine: true, backgroundColor: css("--paper"), borderColor: css("--line"),
+      extraCssText: "box-shadow:none;border-radius:0",
+      textStyle: { color: css("--ink"), fontSize: chartFontSize },
+      formatter: ([p]) => `${fmtDate(p.value[0])}<br>US$ ${p.value[1].toLocaleString(copy.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
+    yAxis: yAxis((v) => v.toLocaleString(copy.locale)),
+    series: [{ id: "intl", type: "line", showSymbol: false, lineStyle: { width: 2, color: css("--accent") }, itemStyle: { color: css("--accent") },
+      data: rows.map((r) => [r.t, r.price]) }],
+  };
+}
+
 function fxOption(rows) {
   const { digits, axisDigits } = CURRENCIES[ccy];
   return {
@@ -540,7 +578,8 @@ function showView(next) {
   });
   const showGold = view === "gold";
   $("panel-gold").hidden = !showGold;
-  $("panel-fx").hidden = showGold;
+  $("panel-intl").hidden = view !== "intl";
+  $("panel-fx").hidden = view !== "fx";
   $("gold-series-help").hidden = !showGold;
   $("estimate-note").hidden = !showGold;
 }
@@ -594,6 +633,15 @@ async function main() {
     onPreset: clearFocus,
     onRedraw: refreshFocus,
   });
+  if (intlRows().length) {
+    $("tab-intl").hidden = false;
+    intl = createChartView($("intl-chart"), $("panel-intl"), {
+      option: intlOption,
+      value: (r) => r.price,
+      format: (v) => `US$${v.toLocaleString(copy.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      periodLabel: () => copy.intlRangePeriod,
+    });
+  }
   if (fxRows().length) {
     $("tab-fx").hidden = false;
     fx = createChartView($("fx-chart"), $("panel-fx"), {
@@ -604,6 +652,7 @@ async function main() {
     });
   }
   gold.setRows(snapshot.gold, "gold");
+  intl?.setRows(snapshot.intl, "intl");
   fx?.setRows(fxRows(), ccy);
 
   gold.chart.on("updateAxisPointer", (e) => { const a = e.axesInfo?.[0]; if (a) setFocus(nearest(a.value)); });

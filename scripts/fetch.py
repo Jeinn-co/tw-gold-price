@@ -24,6 +24,7 @@ from typing import Callable, Sequence
 from urllib.error import HTTPError
 
 SOURCE_URL = "https://www.goldlegend.com/tw/price/history"
+INTL_URL = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?range=5y&interval=1d"
 PUBLISHED_SNAPSHOT = "https://jeinn-co.github.io/tw-gold-price/data/prices.json"
 TAIPEI = timezone(timedelta(hours=8))
 KEEP_DAYS = 5 * 366  # keep at most five years
@@ -36,6 +37,7 @@ REFERENCE_URL = "https://api.frankfurter.dev/v2/rates?base=TWD&quotes=" + ",".jo
 # plausible NT$ per one unit; anything outside means the feed changed, so we refuse it
 # the page lists the same currencies in js/snapshot.js CURRENCIES; tests/web.test.mjs checks the keys match
 FX_RANGE = {"USD": (20, 50), "JPY": (0.05, 0.6), "EUR": (15, 75), "HKD": (1.5, 10), "GBP": (15, 90)}
+INTL_RANGE = (500, 20000)  # plausible USD per troy ounce
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 
@@ -232,6 +234,40 @@ def refresh_fx(
     return fx, warnings
 
 
+def parse_intl(payload: dict) -> list[dict]:
+    """Yahoo Finance COMEX gold futures (GC=F) daily close in USD/oz."""
+    result = (payload.get("chart") or {}).get("result") or []
+    if not result:
+        raise ValueError("international gold chart result missing")
+    timestamps = result[0].get("timestamp") or []
+    closes = ((result[0].get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    by_date: dict[str, float] = {}
+    lo, hi = INTL_RANGE
+    for ts, close in zip(timestamps, closes):
+        if close is None or not isinstance(close, (int, float)):
+            continue
+        price = round(float(close), 2)
+        if not lo < price < hi:
+            raise ValueError(f"implausible international gold price: {price}")
+        day = datetime.fromtimestamp(int(ts), timezone.utc).strftime("%Y-%m-%d")
+        by_date[day] = price
+    rows = [{"date": day, "price": by_date[day]} for day in sorted(by_date)]
+    if len(rows) < 30:
+        raise ValueError(f"only {len(rows)} international gold days parsed")
+    return rows
+
+
+def refresh_intl(
+    old: list[dict], fetch_url: Callable[[str], bytes], now: datetime,
+) -> tuple[list[dict], list[str]]:
+    """Best-effort refresh of international gold (USD/oz); keeps previous history on failure."""
+    try:
+        rows = parse_intl(json.loads(fetch_url(INTL_URL)))
+    except Exception as error:  # noqa: BLE001
+        return old, [f"international gold (Yahoo GC=F) fetch failed: {error}"]
+    return merge(old, rows, now=now), []
+
+
 def merge(old: list[dict], new: list[dict], *, now: datetime | None = None) -> list[dict]:
     by_date = {r["date"]: r for r in old} | {r["date"]: r for r in new}
     cutoff = ((now or datetime.now(TAIPEI)) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
@@ -250,6 +286,7 @@ class _Baseline:
     content: bytes | None
     prices: list
     fx: dict
+    intl: list
 
 
 def _choose_baseline(
@@ -282,22 +319,24 @@ def _choose_baseline(
         raise ValueError(f"{name} has an invalid structure")
     prices = saved.get("prices", [])
     fx = saved.get("fx", {})
-    if not isinstance(prices, list) or not isinstance(fx, dict):
+    intl = saved.get("intl", [])
+    if not isinstance(prices, list) or not isinstance(fx, dict) or not isinstance(intl, list):
         raise ValueError(f"{name} has an invalid structure")
     if from_pages and not prices:
         raise ValueError("published snapshot has no gold prices")
-    return _Baseline(content, prices, fx)
+    return _Baseline(content, prices, fx, intl)
 
 
 def _refresh(
     baseline: _Baseline, fetch: Callable[[str], bytes], now: datetime, sources: Sequence[RateSource],
-) -> tuple[list, dict, tuple[str, ...]]:
-    """Gold must refresh; exchange rates are best effort and keep their old rows on failure."""
+) -> tuple[list, dict, list, tuple[str, ...]]:
+    """Gold must refresh; exchange rates and international gold are best effort and keep old rows on failure."""
     prices = merge(baseline.prices, parse(fetch(SOURCE_URL).decode("utf-8")), now=now)
     if not prices:
         raise ValueError("no gold prices remain within the retention window")
-    fx, warnings = refresh_fx(baseline.fx, sources, now)
-    return prices, fx, tuple(warnings)
+    fx, fx_warnings = refresh_fx(baseline.fx, sources, now)
+    intl, intl_warnings = refresh_intl(baseline.intl, fetch, now)
+    return prices, fx, intl, tuple(fx_warnings + intl_warnings)
 
 
 # (Pages event, data changed) -> (which snapshot to emit, deploy to Pages)
@@ -329,26 +368,38 @@ def plan_snapshot(
         raise ValueError(f"unsupported pages_event: {pages_event!r}")
     baseline = _choose_baseline(checkout, fetch, now, pages_event, bootstrap)
     if pages_event == "push":
+        warnings_list: list[str] = []
+        prices = baseline.prices
         if any(not baseline.fx.get(ccy) for ccy in FX_RANGE):
             fx, fx_warnings = refresh_fx(baseline.fx, sources, now)
-            prices, warnings = baseline.prices, tuple(fx_warnings)
+            warnings_list += fx_warnings
         else:
-            prices, fx, warnings = baseline.prices, baseline.fx, ()
+            fx = baseline.fx
+        if not baseline.intl:
+            intl, intl_warnings = refresh_intl(baseline.intl, fetch, now)
+            warnings_list += intl_warnings
+        else:
+            intl = baseline.intl
+        warnings = tuple(warnings_list)
     else:
-        prices, fx, warnings = _refresh(baseline, fetch, now, sources)
+        prices, fx, intl, warnings = _refresh(baseline, fetch, now, sources)
 
-    emit, publish = _PUBLISH_RULES[(pages_event, prices != baseline.prices or fx != baseline.fx)]
+    changed = prices != baseline.prices or fx != baseline.fx or intl != baseline.intl
+    emit, publish = _PUBLISH_RULES[(pages_event, changed)]
     if emit is None:
         return SnapshotPlan(None, publish, warnings)
     if emit == "baseline":
         return SnapshotPlan(baseline.content, publish, warnings)
-    content = json.dumps({
+    payload: dict = {
         "updated_at": now.isoformat(timespec="minutes"),
         "source": SOURCE_URL,
         "unit": "TWD/錢",
         "prices": prices,
         "fx": fx,
-    }, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    }
+    if intl:
+        payload["intl"] = intl
+    content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return SnapshotPlan(content, publish, warnings)
 
 

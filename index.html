@@ -126,6 +126,9 @@
       .fx-overview .latest { margin: 0; }
       .fx-quotes { grid-template-columns: minmax(0, 1fr); }
       .fx-quotes > div:first-child { --key: var(--accent); }
+      .intl-quotes { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+      .intl-quotes > div:first-child { --key: var(--accent); }
+      .intl-quotes > div:nth-child(2) { --key: var(--muted); }
 
       .chart-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px;
         padding: 6px 12px; background: var(--surface); }
@@ -149,7 +152,7 @@
       [data-series="recovery"] .series-key { border-color: var(--recovery); }
       [data-series="pawn"] .series-key { border-color: var(--pawn); }
 
-      #chart, #fx-chart { width: 100%; height: clamp(380px, 46vw, 500px); }
+      #chart, #intl-chart, #fx-chart { width: 100%; height: clamp(380px, 46vw, 500px); }
       .stale { color: var(--accent); font-weight: 500; }
       .range-summary { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 8px 20px;
         margin: 0; padding: 12px 16px;
@@ -237,6 +240,7 @@
       @media (max-width: 820px) {
         .fx-overview { grid-template-columns: minmax(0, 1fr); gap: 16px; }
         .gold-quotes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "sell buy" "recovery pawn"; }
+        .intl-quotes { grid-template-columns: minmax(0, 1fr); }
       }
 
       @media (max-width: 760px) {
@@ -300,6 +304,9 @@
         <div class="chart-tabs" role="tablist" data-copy-label="views" aria-label="圖表">
           <button type="button" role="tab" id="tab-gold" aria-controls="panel-gold" aria-selected="true" data-view="gold">
             <i class="ti ti-coins" aria-hidden="true"></i><span data-copy="tabGold">黃金參考牌價</span>
+          </button>
+          <button type="button" role="tab" id="tab-intl" aria-controls="panel-intl" aria-selected="false" tabindex="-1" data-view="intl" hidden>
+            <i class="ti ti-world" aria-hidden="true"></i><span data-copy="tabIntl">國際金價</span>
           </button>
           <button type="button" role="tab" id="tab-fx" aria-controls="panel-fx" aria-selected="false" tabindex="-1" data-view="fx" hidden>
             <i class="ti ti-arrows-exchange" aria-hidden="true"></i><span data-copy="tabFx">外幣匯率</span>
@@ -372,6 +379,43 @@
           <div class="chart-skeleton" id="chart-loading" role="status" data-copy="loading">載入最新牌價與匯率…</div>
         </div>
         <p class="note chart-caption" data-copy="goldSchedule">週一到週六上午 10:00 公布參考牌價，當天的牌價固定。</p>
+      </div>
+
+      <div id="panel-intl" role="tabpanel" aria-labelledby="tab-intl" hidden>
+        <section class="latest" aria-labelledby="intl-heading">
+          <div class="latest-heading">
+            <h2 id="intl-heading" data-copy="intlTitle">國際金價</h2>
+            <div class="quote-meta">
+              <span class="stale" id="intl-stale" data-copy="notUpdated" hidden>今日未更新</span>
+              <span data-copy="intlUnit">每盎司（31.1035 公克）</span>
+            </div>
+          </div>
+          <dl class="quotes intl-quotes">
+            <div>
+              <dt data-copy="intlPrice">COMEX 黃金期貨收盤價</dt>
+              <dd><span class="quote-unit">US$</span> <span id="intl-latest">–</span></dd>
+            </div>
+            <div id="intl-twd-quote" hidden>
+              <dt data-copy="intlTwdQian">折合每台錢（理論現貨）</dt>
+              <dd><span class="quote-unit">NT$</span> <span id="intl-twd-qian">–</span></dd>
+            </div>
+          </dl>
+        </section>
+        <div>
+          <div class="chart-toolbar">
+            <div class="range-buttons" role="group" data-copy-label="range" aria-label="時間範圍">
+              <button type="button" data-months="60" data-copy="range60" hidden>5 年</button>
+              <button type="button" data-months="36" data-copy="range36" hidden>3 年</button>
+              <button type="button" data-months="12" data-copy="range12">1 年</button>
+              <button type="button" data-months="6" data-copy="range6">6 個月</button>
+              <button type="button" data-months="3" data-copy="range3">3 個月</button>
+              <button type="button" data-months="1" data-copy="range1">1 個月</button>
+            </div>
+          </div>
+          <dl id="intl-range-summary" class="range-summary" aria-live="polite"></dl>
+          <div id="intl-chart" role="img" data-copy-label="intlChart" aria-label="國際金價走勢折線圖"></div>
+        </div>
+        <p class="note chart-caption" data-copy="intlSchedule">來源為 COMEX 黃金期貨（GC=F）每日收盤價；折合台幣依最新美元匯率換算，不含台灣銀樓工資與價差。</p>
       </div>
 
       <div id="panel-fx" role="tabpanel" aria-labelledby="tab-fx" hidden>
