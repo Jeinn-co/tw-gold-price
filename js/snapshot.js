@@ -13,15 +13,16 @@ export const CURRENCIES = {
 };
 
 export const pawnOf = (sell) => Math.round((sell * 0.8) / 100) * 100;
+export const recoveryOf = (sell) => Math.round((sell * 0.891) / 10) * 10;
 export const SHOPS = ["jintai", "jiujiu"]; // shops whose buy-in price is charted; keys match fetch.py SHOPS
 
 const taipei = (date, time) => Date.parse(`${date}T${time}:00+08:00`);
 
-// { gold: [{t, sell, buy, pawn, jintai, jiujiu}] (a shop is null on days it has no quote), intl: [{t, price}], fx: {USD: [{t, rate}], …}, currencies: codes that have rates, updatedAt }
+// { gold: [{t, sell, buy, recovery, pawn, jintai, jiujiu}] (a shop is null on days it has no quote), intl: [{t, price}], fx: {USD: [{t, rate}], …}, currencies: codes that have rates, updatedAt }
 export function loadSnapshot(data) {
   const quotes = SHOPS.map((shop) => [shop, new Map((data.shops?.[shop] ?? []).map((r) => [r.date, r.price]))]);
   const gold = data.prices.map((p) => ({
-    t: taipei(p.date, GOLD_POSTED_AT), sell: p.sell, buy: p.buy, pawn: pawnOf(p.sell),
+    t: taipei(p.date, GOLD_POSTED_AT), sell: p.sell, buy: p.buy, recovery: recoveryOf(p.sell), pawn: pawnOf(p.sell),
     ...Object.fromEntries(quotes.map(([shop, byDate]) => [shop, byDate.get(p.date) ?? null])),
   }));
   const intl = (data.intl ?? []).map((p) => ({ t: taipei(p.date, INTL_POSTED_AT), price: p.price }));
