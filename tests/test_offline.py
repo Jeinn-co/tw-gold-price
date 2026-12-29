@@ -8,8 +8,8 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from fetch import (  # noqa: E402
-    FX_RANGE, PUBLISHED_SNAPSHOT, SOURCE_URL, TAIPEI, RateSource,
-    merge, parse, parse_bank, parse_fx, parse_reference, plan_snapshot, refresh_fx,
+    FX_RANGE, PUBLISHED_SNAPSHOT, SHOPS, SOURCE_URL, TAIPEI, RateSource,
+    merge, parse, parse_bank, parse_fx, parse_jintai, parse_jiujiu, parse_reference, plan_snapshot, refresh_fx, refresh_shops,
 )
 
 # 2026-11-28 10:00 Taipei = 1795831200000; second sell point the same day must win
@@ -32,6 +32,24 @@ try:
     raise AssertionError("expected ValueError")
 except ValueError:
     pass
+
+# --- shop buy-in prices ---
+jintai = "<div>牌價日期 2026/12/29</div><div>黃金刷卡價</div><div>15,360</div><div>黃金賣出　</div><div>15,000</div><div>黃金買入　</div><div>13,200</div>"
+jiujiu = json.dumps({"data": {"chartData": {"labels": ["2026-12-28"], "datasets": [{"data": [15140]}, {"data": [13940]}]}}})
+assert parse_jintai(jintai) == [{"date": "2026-12-29", "price": 13200}]
+assert parse_jiujiu(jiujiu) == [{"date": "2026-12-28", "price": 13940}]
+for bad in ("<html></html>", jintai.replace("13,200", "99")):
+    try:
+        parse_jintai(bad)
+        raise AssertionError("expected ValueError")
+    except ValueError:
+        pass
+SHOP_PAGES = {url.partition("?")[0]: page.encode("utf-8")
+              for (url, _), page in zip(SHOPS.values(), (jintai, jiujiu), strict=True)}
+shop_history, warnings = refresh_shops({}, lambda url: SHOP_PAGES[url.partition("?")[0]], now)
+assert [len(rows) for rows in shop_history.values()] == [3, 1] and not warnings, shop_history
+# a shop that cannot be read keeps its history
+assert refresh_shops(shop_history, lambda url: b"", now)[0] == shop_history
 
 # --- exchange-rate parsers: each turns its source's format into NT$ per foreign unit ---
 cbc = [{"日期": f"202611{d:02d}", "NTD_USD": "32.935"} for d in range(1, 31)]
@@ -101,7 +119,7 @@ assert fx["USD"] == series(32.9) and len(warnings) == len(FX_RANGE), warnings
 
 # --- snapshot planning ---
 SOURCES = (bank(), central(), reference())
-published = json.dumps({"prices": rows, "fx": {c: series(r) for c, r in RATES.items()}}).encode("utf-8")
+published = json.dumps({"prices": rows, "fx": {c: series(r) for c, r in RATES.items()}, "shops": shop_history}).encode("utf-8")
 checkout = json.dumps({"prices": rows[:-1]}).encode("utf-8")
 
 
@@ -113,7 +131,7 @@ def serve(snapshot, failing=()):
             raise HTTPError(url, 404, "not found", None, None)
         if url in failing:
             raise OSError(f"{url} unavailable")
-        return {PUBLISHED_SNAPSHOT: snapshot, SOURCE_URL: html.encode("utf-8")}[url]
+        return {PUBLISHED_SNAPSHOT: snapshot, SOURCE_URL: html.encode("utf-8"), **SHOP_PAGES}[url]
     return fetch
 
 
@@ -171,7 +189,7 @@ expect_error("saved snapshot is not valid JSON", b"<html>", serve(published))
 expect_error("published snapshot is not valid JSON", checkout, serve(b"<html>"), pages_event="schedule")
 
 # a baseline without "fx" is unchanged when every rate source is down
-no_fx = json.dumps({"prices": rows}).encode("utf-8")
+no_fx = json.dumps({"prices": rows, "shops": shop_history}).encode("utf-8")
 result = plan(no_fx, serve(None), (bank(broken=True), central(broken=True), reference(broken=True)))
 assert result.content is None and sum("no source returned" in w for w in result.warnings) == len(FX_RANGE)
 

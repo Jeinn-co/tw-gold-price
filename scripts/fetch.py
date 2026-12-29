@@ -37,6 +37,8 @@ REFERENCE_URL = "https://api.frankfurter.dev/v2/rates?base=TWD&quotes=" + ",".jo
 # plausible NT$ per one unit; anything outside means the feed changed, so we refuse it
 # the page lists the same currencies in js/snapshot.js CURRENCIES; tests/web.test.mjs checks the keys match
 FX_RANGE = {"USD": (20, 50), "JPY": (0.05, 0.6), "EUR": (15, 75), "HKD": (1.5, 10), "GBP": (15, 90)}
+# Jin Tai publishes no history; these two days were read from its page before daily collection began
+SHOP_SEED = {"jintai": [{"date": "2026-12-19", "price": 13450}, {"date": "2026-12-21", "price": 13390}]}
 INTL_RANGE = (500, 20000)  # plausible USD per troy ounce
 MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
@@ -268,6 +270,51 @@ def refresh_intl(
     return merge(old, rows, now=now), []
 
 
+def shop_row(day: str, sell: int, buy: int) -> dict:
+    if not (1000 < buy <= sell < 100000):
+        raise ValueError(f"implausible shop price on {day}: sell={sell} buy={buy}")
+    return {"date": datetime.strptime(day, "%Y-%m-%d").date().isoformat(), "price": buy}
+
+
+def parse_jintai(html: str) -> list[dict]:
+    """Jin Tai's page shows only the current day's prices."""
+    text = re.sub(r"<[^>]+>|\s+", "", html)
+    m = re.search(r"牌價日期(\d{4})/(\d{1,2})/(\d{1,2})黃金刷卡價[\d,]+黃金賣出([\d,]+)黃金買入([\d,]+)", text)
+    if not m:
+        raise ValueError("gold prices not found on page")
+    return [shop_row("-".join(m.groups()[:3]), *(int(v.replace(",", "")) for v in m.groups()[3:]))]
+
+
+def parse_jiujiu(content: str) -> list[dict]:
+    """Jiu Jiu's chart data: two daily series named from the customer's side, so the lower one is the shop's buy-in price."""
+    chart = json.loads(content)["data"]["chartData"]
+    first, second = (series["data"] for series in chart["datasets"])
+    return [shop_row(day, max(a, b), min(a, b)) for day, a, b in zip(chart["labels"], first, second, strict=True)]
+
+
+# shop -> (page, parser); the keys match js/snapshot.js SHOPS
+SHOPS: dict[str, tuple[str, Callable[[str], list[dict]]]] = {
+    "jintai": ("https://www.j-t.com.tw/", parse_jintai),
+    "jiujiu": ("https://99golden.tw/gold.php?ajax=1&type=gold&days=90", parse_jiujiu),  # longer periods are monthly averages
+}
+
+
+def refresh_shops(
+    old: dict, fetch_url: Callable[[str], bytes], now: datetime,
+) -> tuple[dict[str, list[dict]], list[str]]:
+    """Best-effort refresh of each shop's buy-in price (TWD per 錢); a failed shop keeps its previous history."""
+    shops, warnings = {}, []
+    for shop, (url, parse_shop) in SHOPS.items():
+        rows = merge(SHOP_SEED.get(shop, []), old.get(shop, []), now=now)
+        try:
+            rows = merge(rows, parse_shop(fetch_url(url).decode("utf-8")), now=now)
+        except Exception as error:  # noqa: BLE001
+            warnings.append(f"{shop} buy-in price fetch failed: {error}")
+        if rows:
+            shops[shop] = rows
+    return shops, warnings
+
+
 def merge(old: list[dict], new: list[dict], *, now: datetime | None = None) -> list[dict]:
     by_date = {r["date"]: r for r in old} | {r["date"]: r for r in new}
     cutoff = ((now or datetime.now(TAIPEI)) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
@@ -287,6 +334,7 @@ class _Baseline:
     prices: list
     fx: dict
     intl: list
+    shops: dict
 
 
 def _choose_baseline(
@@ -320,23 +368,25 @@ def _choose_baseline(
     prices = saved.get("prices", [])
     fx = saved.get("fx", {})
     intl = saved.get("intl", [])
-    if not isinstance(prices, list) or not isinstance(fx, dict) or not isinstance(intl, list):
+    shops = saved.get("shops", {})
+    if not (isinstance(prices, list) and isinstance(fx, dict) and isinstance(intl, list) and isinstance(shops, dict)):
         raise ValueError(f"{name} has an invalid structure")
     if from_pages and not prices:
         raise ValueError("published snapshot has no gold prices")
-    return _Baseline(content, prices, fx, intl)
+    return _Baseline(content, prices, fx, intl, shops)
 
 
 def _refresh(
     baseline: _Baseline, fetch: Callable[[str], bytes], now: datetime, sources: Sequence[RateSource],
-) -> tuple[list, dict, list, tuple[str, ...]]:
-    """Gold must refresh; exchange rates and international gold are best effort and keep old rows on failure."""
+) -> tuple[list, dict, list, dict, tuple[str, ...]]:
+    """Gold must refresh; the other series are best effort and keep old rows on failure."""
     prices = merge(baseline.prices, parse(fetch(SOURCE_URL).decode("utf-8")), now=now)
     if not prices:
         raise ValueError("no gold prices remain within the retention window")
     fx, fx_warnings = refresh_fx(baseline.fx, sources, now)
     intl, intl_warnings = refresh_intl(baseline.intl, fetch, now)
-    return prices, fx, intl, tuple(fx_warnings + intl_warnings)
+    shops, shop_warnings = refresh_shops(baseline.shops, fetch, now)
+    return prices, fx, intl, shops, tuple(fx_warnings + intl_warnings + shop_warnings)
 
 
 # (Pages event, data changed) -> (which snapshot to emit, deploy to Pages)
@@ -380,11 +430,12 @@ def plan_snapshot(
             warnings_list += intl_warnings
         else:
             intl = baseline.intl
+        shops = baseline.shops
         warnings = tuple(warnings_list)
     else:
-        prices, fx, intl, warnings = _refresh(baseline, fetch, now, sources)
+        prices, fx, intl, shops, warnings = _refresh(baseline, fetch, now, sources)
 
-    changed = prices != baseline.prices or fx != baseline.fx or intl != baseline.intl
+    changed = prices != baseline.prices or fx != baseline.fx or intl != baseline.intl or shops != baseline.shops
     emit, publish = _PUBLISH_RULES[(pages_event, changed)]
     if emit is None:
         return SnapshotPlan(None, publish, warnings)
@@ -399,6 +450,8 @@ def plan_snapshot(
     }
     if intl:
         payload["intl"] = intl
+    if shops:
+        payload["shops"] = shops
     content = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return SnapshotPlan(content, publish, warnings)
 

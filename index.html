@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>金價與匯率走勢</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src https://cdnjs.cloudflare.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
-    <meta name="description" content="黃金參考牌價、回收價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。" />
+    <meta name="description" content="黃金參考牌價、金太與久久收購價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。" />
     <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/3.28.1/tabler-icons.min.css" integrity="sha384-EXWfUvTBMRjhfgFu0KSzIwNHayaoh2eirpyKB6n1xPHy2CkJRybNkOiYGLrcG+on" crossorigin="anonymous" referrerpolicy="no-referrer" />
     <script src="js/theme-init.js"></script>
@@ -22,7 +22,8 @@
         --sell: #865e69;
         --sell-average: #796a4f;
         --buy: #52677a;
-        --recovery: #76568c;
+        --jintai: #76568c;
+        --jiujiu: #9a5b1f;
         --pawn: #516b60;
         --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
         color-scheme: light;
@@ -43,7 +44,8 @@
         --sell: #d3a4ad;
         --sell-average: #c4b598;
         --buy: #a9bfce;
-        --recovery: #c2aad7;
+        --jintai: #c2aad7;
+        --jiujiu: #e6a667;
         --pawn: #adc1ae;
         color-scheme: dark;
       }
@@ -104,8 +106,8 @@
         margin: 0;
       }
       .gold-quotes {
-        grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
-        grid-template-areas: "sell buy recovery pawn";
+        grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+        grid-template-areas: "sell buy jintai jiujiu pawn";
       }
       .quotes > div { display: grid; grid-template-rows: auto 1fr; gap: 8px; min-inline-size: 0; padding: 16px 20px; background: var(--surface); }
       .quotes > div[hidden] { display: none; }
@@ -113,7 +115,8 @@
       .quotes > div:nth-child(2) { --key: var(--buy); }
       .gold-quotes > div:first-child { grid-area: sell; }
       .gold-quotes > div:nth-child(2) { grid-area: buy; }
-      #recovery-quote { --key: var(--recovery); grid-area: recovery; }
+      #jintai-quote { --key: var(--jintai); grid-area: jintai; }
+      #jiujiu-quote { --key: var(--jiujiu); grid-area: jiujiu; }
       #pawn-quote { --key: var(--pawn); grid-area: pawn; }
       .quotes dt { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9375rem; font-weight: 550; line-height: 1.4; }
       .quotes dt::before { content: ""; flex: none; inline-size: 12px; border-block-start: 2px solid var(--key); }
@@ -149,7 +152,8 @@
       [data-series="sell"] .series-key { border-color: var(--sell); }
       [data-series="sellAverage"] .series-key { border-color: var(--sell-average); }
       [data-series="buy"] .series-key { border-color: var(--buy); }
-      [data-series="recovery"] .series-key { border-color: var(--recovery); }
+      [data-series="jintai"] .series-key { border-color: var(--jintai); }
+      [data-series="jiujiu"] .series-key { border-color: var(--jiujiu); }
       [data-series="pawn"] .series-key { border-color: var(--pawn); }
 
       #chart, #intl-chart, #fx-chart { width: 100%; height: clamp(380px, 46vw, 500px); }
@@ -239,7 +243,7 @@
 
       @media (max-width: 820px) {
         .fx-overview { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-        .gold-quotes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "sell buy" "recovery pawn"; }
+        .gold-quotes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "sell buy" "jintai jiujiu" "pawn ."; }
         .intl-quotes { grid-template-columns: minmax(0, 1fr); }
       }
 
@@ -253,7 +257,7 @@
         .masthead { padding-block-end: 12px; }
         h1 { font-size: 1.75rem; }
         .latest, .fx-overview { margin-block: 16px 20px; }
-        .gold-quotes { grid-template-areas: "sell sell" "buy recovery" "pawn ."; }
+        .gold-quotes { grid-template-areas: "sell sell" "buy jintai" "jiujiu pawn"; }
         .quotes > div { padding: 12px; }
         .quotes dd { font-size: 1.625rem; }
         .quotes > div:first-child dd { font-size: 2.625rem; }
@@ -336,9 +340,13 @@
               <dt data-copy="buy">參考買進價</dt>
               <dd><span class="quote-unit">NT$</span> <span id="s-buy">–</span></dd>
             </div>
-            <div id="recovery-quote" hidden>
-              <dt data-copy="recovery">回收價</dt>
-              <dd><span class="quote-unit">NT$</span> <span id="s-recovery">–</span></dd>
+            <div id="jintai-quote" hidden>
+              <dt data-copy="jintai">金太收購</dt>
+              <dd><span class="quote-unit">NT$</span> <span id="s-jintai">–</span></dd>
+            </div>
+            <div id="jiujiu-quote" hidden>
+              <dt data-copy="jiujiu">久久收購</dt>
+              <dd><span class="quote-unit">NT$</span> <span id="s-jiujiu">–</span></dd>
             </div>
             <div id="pawn-quote" hidden>
               <dt data-copy="estimate">精品估價</dt>
@@ -358,8 +366,11 @@
               <button type="button" data-series="buy" aria-pressed="true" disabled>
                 <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="shortBuy">買進</span>
               </button>
-              <button type="button" class="optional-series" data-series="recovery" aria-pressed="false" aria-controls="recovery-quote chart" disabled>
-                <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="recovery">回收價</span>
+              <button type="button" class="optional-series" data-series="jintai" aria-pressed="false" aria-controls="jintai-quote chart" disabled>
+                <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="jintai">金太收購</span>
+              </button>
+              <button type="button" class="optional-series" data-series="jiujiu" aria-pressed="false" aria-controls="jiujiu-quote chart" disabled>
+                <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="jiujiu">久久收購</span>
               </button>
               <button type="button" class="optional-series" data-series="pawn" aria-pressed="false" aria-controls="pawn-quote chart" disabled>
                 <span class="series-key" aria-hidden="true"></span><span class="series-label" data-copy="estimate">精品估價</span>
@@ -499,9 +510,9 @@
       <section id="estimate-note" class="note reading estimate-note" aria-labelledby="estimate-heading">
         <h2 id="estimate-heading" class="support-heading icon-heading">
           <i class="ti ti-calculator" aria-hidden="true"></i>
-          <span data-copy="estimateHeading">回收價與精品估價怎麼算？</span>
+          <span data-copy="estimateHeading">收購價與精品估價怎麼來？</span>
         </h2>
-        <p data-copy="recoveryFormula">回收價以參考買進價 × 97% 估算，四捨五入到元（14,330 元 → 13,900 元）。</p>
+        <p data-copy="shopSource">金太收購取自高雄金太珠寶公布的「黃金買入」價，從 2026 年 12 月 19 日開始累積；久久收購取自久久銀樓每日公布的黃金買進價。沒有資料的日期以直線連接。</p>
         <p data-copy="formula">精品估價以參考賣出價乘以 0.8，再四捨五入到百位。</p>
         <p data-copy="formulaExample">例如，賣出價 14,740 元，估價為 11,800 元。</p>
         <p data-copy="formulaNote">實際金額依店家檢驗的黃金成色與利率而定。</p>
