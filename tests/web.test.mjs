@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DAY, createDateWindow, describeWindow, panWindow, recentWindow, zoomWindow } from "../js/date-window.js";
-import { CURRENCIES, SHOPS, loadSnapshot, pawnOf } from "../js/snapshot.js";
+import { CURRENCIES, SHOPS, loadSnapshot, pawnOf, recoveryOf } from "../js/snapshot.js";
 
 const days = (n) => Array.from({ length: n }, (_, i) => ({ t: i * DAY, value: 100 + i }));
 const value = (row) => row.value;
@@ -82,6 +82,10 @@ test("the page and fetch.py maintain the same currencies", () => {
 
 test("the jewelry estimate is 80% of the sell price, rounded to NT$100", () => {
   assert.equal(pawnOf(14740), 11800);
+});
+
+test("the resale estimate is 89.1% of the sell price, rounded to NT$10", () => {
+  assert.equal(recoveryOf(14850), 13230);
 });
 
 test("each shop's buy-in price joins the gold row of the same date, or is null without a quote", () => {
