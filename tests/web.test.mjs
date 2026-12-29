@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { DAY, createDateWindow, describeWindow, panWindow, recentWindow, zoomWindow } from "../js/date-window.js";
-import { CURRENCIES, loadSnapshot, pawnOf, recoveryOf } from "../js/snapshot.js";
+import { CURRENCIES, SHOPS, loadSnapshot, pawnOf } from "../js/snapshot.js";
 
 const days = (n) => Array.from({ length: n }, (_, i) => ({ t: i * DAY, value: 100 + i }));
 const value = (row) => row.value;
@@ -67,7 +67,6 @@ test("the published snapshot loads into rows for every currency it carries", () 
   const snapshot = loadSnapshot(raw);
   assert.equal(snapshot.gold.length, raw.prices.length);
   assert.equal(snapshot.gold[0].pawn, pawnOf(raw.prices[0].sell));
-  assert.equal(snapshot.gold[0].recovery, recoveryOf(raw.prices[0].buy));
   assert.ok(snapshot.gold.every((row, i, rows) => i === 0 || row.t > rows[i - 1].t));
   for (const code of snapshot.currencies) assert.ok(snapshot.fx[code].every((row) => Number.isFinite(row.t) && row.rate > 0));
   assert.ok(Number.isFinite(snapshot.updatedAt));
@@ -85,6 +84,16 @@ test("the jewelry estimate is 80% of the sell price, rounded to NT$100", () => {
   assert.equal(pawnOf(14740), 11800);
 });
 
-test("the estimated resale price is 97% of the buy price, rounded to NT$1", () => {
-  assert.equal(recoveryOf(14330), 13900);
+test("each shop's buy-in price joins the gold row of the same date, or is null without a quote", () => {
+  const prices = [{ date: "2026-12-21", sell: 15060, buy: 14360 }, { date: "2026-12-22", sell: 14830, buy: 14130 }];
+  const { gold } = loadSnapshot({ prices, shops: { jintai: [{ date: "2026-12-21", price: 13390 }] } });
+  assert.deepEqual(gold.map((row) => row.jintai), [13390, null]);
+  assert.deepEqual(gold.map((row) => row.jiujiu), [null, null]);
+});
+
+test("the page and fetch.py collect the same shops", () => {
+  const fetchPy = readFileSync(new URL("../scripts/fetch.py", import.meta.url), "utf8");
+  const block = fetchPy.match(/^SHOPS: .* = \{([\s\S]*?)^\}/m);
+  assert.ok(block, "SHOPS not found in scripts/fetch.py");
+  assert.deepEqual([...block[1].matchAll(/^ {4}"(\w+)":/gm)].map((m) => m[1]), SHOPS);
 });

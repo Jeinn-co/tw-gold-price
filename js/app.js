@@ -1,12 +1,11 @@
 import { DAY, createDateWindow, describeWindow } from "./date-window.js";
-import { CURRENCIES, loadSnapshot } from "./snapshot.js";
+import { CURRENCIES, loadSnapshot, SHOPS } from "./snapshot.js";
 
 const $ = (id) => document.getElementById(id);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const chartFontSize = Number.parseFloat(css("font-size"));
 const allRangeButtons = document.querySelectorAll(".range-buttons button");
 const seriesButtons = document.querySelectorAll(".series-buttons button");
-const recoveryQuote = $("recovery-quote");
 const pawnQuote = $("pawn-quote");
 const languageToggle = $("language-toggle");
 const chartError = $("chart-error");
@@ -31,7 +30,7 @@ const messages = {
     fxNotesHeading: "關於匯率",
     fxScope: "匯率資料僅供參考，不是絕對的。",
     fxBankRates: "實際換匯請以銀行當下的牌告為準。",
-    description: "黃金參考牌價、回收價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。",
+    description: "黃金參考牌價、金太與久久收購價、精品估價，以及美元、日圓、歐元、港幣和英鎊兌新台幣的匯率走勢。",
     asOf: "資料日期",
     refOwn: "金價來源",
     sourceLink: "黃金價格資訊站",
@@ -43,7 +42,8 @@ const messages = {
     unit: "每台錢（3.75 公克）",
     sell: "參考賣出價",
     buy: "參考買進價",
-    recovery: "回收價",
+    jintai: "金太收購",
+    jiujiu: "久久收購",
     estimate: "精品估價",
     shortSell: "賣出",
     sellAverage: "賣出均線",
@@ -66,8 +66,8 @@ const messages = {
     intlTwdQian: "折合每台錢（理論現貨）",
     intlChart: "國際金價走勢折線圖",
     intlSchedule: "來源為 COMEX 黃金期貨（GC=F）每日收盤價；折合台幣依最新美元匯率換算，不含台灣銀樓工資與價差。",
-    estimateHeading: "回收價與精品估價怎麼算？",
-    recoveryFormula: "回收價以參考買進價 × 97% 估算，四捨五入到百位（14,360 元 → 13,900 元）。",
+    estimateHeading: "收購價與精品估價怎麼來？",
+    shopSource: "金太收購取自高雄金太珠寶公布的「黃金買入」價，從 2026 年 12 月 19 日開始累積；久久收購取自久久銀樓每日公布的黃金買進價。沒有資料的日期以直線連接。",
     formula: "精品估價以參考賣出價乘以 0.8，再四捨五入到百位。",
     formulaExample: "例如，賣出價 14,740 元，估價為 11,800 元。",
     formulaNote: "實際金額依店家檢驗的黃金成色與利率而定。",
@@ -100,7 +100,7 @@ const messages = {
     fxNotesHeading: "About the rates",
     fxScope: "Exchange rates are for reference only and may not be exact.",
     fxBankRates: "For an actual exchange, use your bank’s current rate.",
-    description: "Daily gold reference prices (sell and buy) compiled by a third-party site, estimated resale prices at 97% of the buy price, jewelry estimates at 80% of the sell price, and US dollar, yen, euro, Hong Kong dollar and pound rates against the New Taiwan dollar.",
+    description: "Daily gold reference prices (sell and buy) compiled by a third-party site, buy-in prices from two Taiwanese shops, jewelry estimates at 80% of the sell price, and US dollar, yen, euro, Hong Kong dollar and pound rates against the New Taiwan dollar.",
     asOf: "As of",
     refOwn: "Gold price source",
     sourceLink: "GoldLegend",
@@ -112,7 +112,8 @@ const messages = {
     unit: "Per Taiwanese mace (3.75 g)",
     sell: "Reference sell price",
     buy: "Reference buy price",
-    recovery: "Resale price",
+    jintai: "Jin Tai buy-in",
+    jiujiu: "Jiu Jiu buy-in",
     estimate: "Jewelry estimate",
     shortSell: "Sell",
     sellAverage: "Sell average",
@@ -135,8 +136,8 @@ const messages = {
     intlTwdQian: "Approx. per Taiwanese mace",
     intlChart: "International gold price history line chart",
     intlSchedule: "Daily close from COMEX gold futures (GC=F). TWD conversion uses the latest USD/TWD rate and excludes local jeweller premiums.",
-    estimateHeading: "How resale prices and jewelry estimates are calculated",
-    recoveryFormula: "Estimated resale price is 97% of the reference buy price, rounded to the nearest NT$100 (NT$14,360 → NT$13,900).",
+    estimateHeading: "Where shop prices and jewelry estimates come from",
+    shopSource: "The Jin Tai price is the gold buy-in price posted by Jin Tai Jewelry in Kaohsiung, collected since December 19, 2026. The Jiu Jiu price is the daily gold buy-in price posted by Jiu Jiu Jewelry. Days without data are joined by a straight line.",
     formula: "For jewelry estimates, multiply the reference sell price by 0.8 and round to the nearest NT$100.",
     formulaExample: "For example, a sell price of NT$14,740 gives an estimate of NT$11,800.",
     formulaNote: "The amount a dealer offers depends on the gold’s purity and the dealer’s interest rate.",
@@ -233,7 +234,7 @@ function updateQuotes() {
   $("gold-stale").hidden = daysAgo(last.t) === 0;
   $("s-sell").textContent = money(last.sell);
   $("s-buy").textContent = money(last.buy);
-  $("s-recovery").textContent = money(last.recovery);
+  for (const shop of SHOPS) $(`s-${shop}`).textContent = last[shop] === null ? "–" : money(last[shop]);
   $("s-pawn").textContent = money(last.pawn);
   const intlLast = intlRows().at(-1);
   if (intlLast) {
@@ -486,7 +487,7 @@ function goldOption(rows) {
       { id: "sellAverage", name: "sellAverage", type: "line", showSymbol: false, smooth: 0.55,
         lineStyle: { width: 2, color: css("--sell-average") }, data: sellAverage },
       line("buy", css("--buy"), 1.75),
-      line("recovery", css("--recovery"), 1.75),
+      ...SHOPS.map((shop) => ({ ...line(shop, css(`--${shop}`), 1.75), connectNulls: true })),
       line("pawn", css("--pawn"), 1.75),
     ],
   };
@@ -548,8 +549,9 @@ function setFocus(i) {
         markLine: { symbol: "none", silent: true, animation: false, lineStyle: { color: css("--muted"), width: 1, opacity: 0.55, type: [3, 3] },
           label: { formatter: fmtDate(r.t), color: css("--muted"), fontSize: chartFontSize, backgroundColor: css("--paper"), padding: [2, 4] },
           data: [{ xAxis: r.t }] } },
-      { id: "buy", markPoint: callout(r.buy, css("--buy"), recoveryQuote.hidden ? offset : 0) },
-      { id: "recovery", markPoint: callout(r.recovery, css("--recovery"), offset) },
+      // Jiu Jiu sits just below the buy price, so the two labels move apart when both show
+      { id: "buy", markPoint: callout(r.buy, css("--buy"), !$("jiujiu-quote").hidden ? -offset : !$("jintai-quote").hidden ? 0 : offset) },
+      ...SHOPS.map((shop) => ({ id: shop, markPoint: r[shop] === null ? { data: [] } : callout(r[shop], css(`--${shop}`), offset) })),
       { id: "pawn", markPoint: callout(r.pawn, css("--pawn"), 0) },
     ],
   });
@@ -559,7 +561,7 @@ function setFocus(i) {
 function clearFocus() {
   focus = -1;
   const none = { data: [] };
-  gold?.chart.setOption({ series: [{ id: "sell", markPoint: none, markLine: none }, { id: "buy", markPoint: none }, { id: "recovery", markPoint: none }, { id: "pawn", markPoint: none }] });
+  gold?.chart.setOption({ series: [{ id: "sell", markPoint: none, markLine: none }, { id: "buy", markPoint: none }, ...SHOPS.map((shop) => ({ id: shop, markPoint: none })), { id: "pawn", markPoint: none }] });
 }
 
 function refreshFocus() {
@@ -661,7 +663,7 @@ async function main() {
     seriesButtons.forEach((button) => {
       button.setAttribute("aria-pressed", String(selected[button.dataset.series]));
     });
-    recoveryQuote.hidden = !selected.recovery;
+    for (const shop of SHOPS) $(`${shop}-quote`).hidden = !selected[shop];
     pawnQuote.hidden = !selected.pawn;
     gold.redraw();
   });
