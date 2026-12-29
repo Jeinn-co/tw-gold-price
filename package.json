@@ -1,6 +1,6 @@
 {
   "name": "tw-gold-price",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "private": true,
   "description": "金價圖：黃金參考牌價、收價（賣出價 89.1%）、金太與久久收購價與精品估價（賣出價 8 成）走勢，每天更新並發布成 GitHub Pages 靜態網站；版本號顯示在標題旁",
   "type": "module"
